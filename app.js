@@ -400,9 +400,12 @@ document.addEventListener('click', function(e){
     saveUI(); render();
   }
   else if(a === 'open-desk'){ if(typeof sceneDragged !== 'undefined' && sceneDragged) return; openDesk(id); }
-  else if(a === 'zoom-in'){ const s = document.getElementById('scene'); if(s){ const b = s.viewBox.baseVal; zoomAt(1.25, b.x + b.width/2, b.y + b.height/2); } }
-  else if(a === 'zoom-out'){ const s = document.getElementById('scene'); if(s){ const b = s.viewBox.baseVal; zoomAt(0.8, b.x + b.width/2, b.y + b.height/2); } }
+  else if(a === 'zoom-in' || a === 'zoom-out'){
+    const s = document.getElementById('scene');
+    if(s){ const v = visibleUserRect(s); zoomAt(a === 'zoom-in' ? 1.25 : 0.8, v.x + v.w/2, v.y + v.h/2); }
+  }
   else if(a === 'zoom-reset'){ sceneReset(); }
+  else if(a === 'focus-room'){ focusRoom(el.dataset.room); }
   else if(a === 'close-drawer'){ closeDesk(); }
   else if(a === 'close-modal'){ closeModal(); }
   else if(a === 'set-status'){
