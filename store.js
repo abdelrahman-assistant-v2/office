@@ -114,8 +114,9 @@ function esc(v){
 function initials(name){
   const parts = String(name||'').trim().split(/\s+/).filter(Boolean);
   if(!parts.length) return '؟';
-  if(parts.length === 1) return parts[0].slice(0,2);
-  return (parts[0][0] || '') + (parts[1][0] || '');
+  if(/[\u0600-\u06FF]/.test(name)) return parts[0].slice(0,2);
+  if(parts.length === 1) return parts[0].slice(0,2).toUpperCase();
+  return ((parts[0][0] || '') + (parts[1][0] || '')).toUpperCase();
 }
 function colorFor(id){
   const palette = ['#2f5d50','#3b6ea5','#b06a3c','#6355b8','#2f7a5f','#8a5a12','#9d3a35','#3f6b7a','#7a4f8a','#4a6b3f'];
