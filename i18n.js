@@ -108,7 +108,7 @@ const STR = {
   }
 };
 function tr(key, vars){
-  const lang = (window.ui && ui.lang) || 'ar';
+  const lang = (typeof ui !== 'undefined' && ui && ui.lang) ? ui.lang : 'ar';
   let s = (STR[lang] && STR[lang][key]) || STR.ar[key] || key;
   if(vars) Object.keys(vars).forEach(function(k){ s = s.split('{'+k+'}').join(vars[k]); });
   return s;
