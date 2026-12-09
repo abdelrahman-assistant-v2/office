@@ -158,11 +158,11 @@ svg{display:block}
 .chip--ok{background:var(--ok-soft);color:#1f6b4c;border-color:#cfe8dc}
 .chip--busy{background:var(--busy-soft);color:#8a5a12;border-color:#f0e0c4}
 .chip--wait{background:var(--wait-soft);color:#9d3a35;border-color:#f1d4d1}
-.desks{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px}
+.desks{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px;align-items:start}
 .desk{
   position:relative;text-align:start;
   border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);
-  padding:11px 12px 11px;display:flex;flex-direction:column;gap:7px;
+  padding:11px 12px 11px;display:flex;flex-direction:column;justify-content:flex-start;gap:7px;
   transition:transform .16s ease,border-color .16s,box-shadow .16s,background .16s;
 }
 .desk:hover{transform:translateY(-2px);border-color:var(--line-2);background:#fff;box-shadow:var(--shadow-1)}
