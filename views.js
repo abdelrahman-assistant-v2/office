@@ -49,11 +49,15 @@ function roomChips(people){
     return '<span class="chip chip--' + (k === 'available' ? 'ok' : k === 'busy' ? 'busy' : 'wait') + '"><i class="dot"></i>' + n + ' ' + esc(statusLabel(k)) + '</span>';
   }).join('');
 }
+function roomDesksLabel(n){
+  if(ui.lang === 'en') return n === 1 ? '1 desk' : n + ' desks';
+  return tr('roomDesks',{n:n});
+}
 function roomCard(room){
   const people = state.people.filter(function(p){ return p.roomId === room.id; });
   const head = '<div class="room-head">' +
     '<span class="room-ico" style="background:' + room.color + '">' + ic(room.icon || 'office','ic-sm') + '</span>' +
-    '<div><div class="room-title">' + esc(L(room)) + '</div><div class="room-meta">' + esc(tr('roomDesks',{n:people.length})) + '</div></div>' +
+    '<div><div class="room-title">' + esc(L(room)) + '</div><div class="room-meta">' + esc(roomDesksLabel(people.length)) + '</div></div>' +
     '<div class="room-chips">' + roomChips(people) + '</div></div>';
   let body = people.length
     ? '<div class="desks">' + people.map(deskCard).join('') + '</div>'
