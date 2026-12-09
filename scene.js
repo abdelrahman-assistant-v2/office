@@ -63,6 +63,11 @@ function roomLabel(cell){
   const base = isoPt((cell.x0 + cell.x1) / 2, cell.y1 - 0.55);
   return '<text x="' + base[0].toFixed(1) + '" y="' + (base[1] + 12).toFixed(1) + '" text-anchor="middle" class="room-name" fill="' + darken(r.color, .08) + '">' + esc(L(r)) + '</text>';
 }
+function sideLabel(cell){
+  const r = cell.room;
+  const base = isoPt(cell.x0, (cell.y0 + cell.y1) / 2);
+  return '<text x="' + base[0].toFixed(1) + '" y="' + (base[1] - WALL_H * 0.5).toFixed(1) + '" text-anchor="middle" class="room-name" fill="' + darken(r.color, .08) + '">' + esc(L(r)) + '</text>';
+}
 function wallLabel(cell, wx, anchor){
   const r = cell.room;
   const base = isoPt(wx, cell.y0);
@@ -129,11 +134,11 @@ function sceneSVG(){
     });
   }
 
-  let floors = '';
+  let floors = '', labels = '';
   cells.forEach(function(cell){
     trackCell(cell);
     floors += roomFloor(cell) + roomWalls(cell);
-    if(cell.room.kind !== 'reception') floors += wallLabel(cell, cell.x0 + 0.55, 'start');
+    if(cell.room.kind !== 'reception') labels += sideLabel(cell);
   });
 
   // platform slab + soft shadow
@@ -152,7 +157,7 @@ function sceneSVG(){
       const cw = 3.4, cd = 0.8;
       const cx0 = cell.x0 + (w - cw) / 2 - 0.7;
       const cy0 = cell.y0 + 0.95;
-      objects.push({ z: -999, s: wallLabel(cell, cx0 + cw / 2) });
+      labels += wallLabel(cell, cx0 + cw / 2);
       objects.push({ z: -998, s: plantSVG(cx0 - 0.9, cy0 + 0.35) });
       objects.push({ z: -998, s: plantSVG(cx0 + cw + 0.9, cy0 + 0.35) });
       people.forEach(function(p, i){
@@ -188,13 +193,16 @@ function sceneSVG(){
       '<stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eeece5"/>' +
     '</radialGradient></defs>' +
     '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" fill="url(#glow)"/>' +
-    '<g id="cam">' + slabEdge + slabTop + floors + objs + '</g>' +
+    '<g id="cam">' + slabEdge + slabTop + floors + objs + labels +
+      '<path id="focus-mask" d="" fill="#f7f5ef" fill-rule="evenodd" fill-opacity="0.82" pointer-events="none" style="display:none"/>' +
+    '</g>' +
     '</svg>';
 }
 
 /* ---- camera ---- */
 let cam = {s:1, x:0, y:0};
 let sceneDragged = false;
+let activeRoom = null;
 
 function applyCam(){
   const g = document.getElementById('cam');
@@ -214,11 +222,104 @@ function zoomAt(factor, cx, cy){
   cam.s = ns;
   applyCam();
 }
-function sceneReset(){ cam = {s:1, x:0, y:0}; applyCam(); }
+/* the user-space rect actually visible in the stage (the SVG letterboxes with meet) */
+function visibleUserRect(svg){
+  const vb = svg.viewBox.baseVal;
+  const r = svg.getBoundingClientRect();
+  const k = Math.min(r.width / vb.width, r.height / vb.height) || 1;
+  const w = r.width / k, h = r.height / k;
+  return {x: vb.x + vb.width / 2 - w / 2, y: vb.y + vb.height / 2 - h / 2, w: w, h: h};
+}
+/* the room's own diamond + its two back walls, in scene coords */
+function roomFootprint(cell){
+  const up = WALL_H + 26;
+  const a = isoPt(cell.x0, cell.y0), b = isoPt(cell.x1, cell.y0),
+        c = isoPt(cell.x1, cell.y1), d = isoPt(cell.x0, cell.y1);
+  return pts([shift(a, -up), shift(b, -up), b, c, d, shift(d, -up)]);
+}
+function setFocusMask(poly){
+  const mask = document.getElementById('focus-mask');
+  if(!mask) return;
+  if(!poly){ mask.style.display = 'none'; mask.setAttribute('d', ''); return; }
+  const o = 'M -6000 -6000 H 6000 V 6000 H -6000 Z';
+  mask.setAttribute('d', o + ' M ' + poly + ' Z');
+  mask.style.display = '';
+}
+function fitTo(vis, box, maxS){
+  const s = Math.min(maxS || 3.4, Math.max(0.5, Math.min(vis.w / box.w, vis.h / box.h)));
+  cam.s = s;
+  cam.x = (vis.x + vis.w / 2) - s * (box.x + box.w / 2);
+  cam.y = (vis.y + vis.h / 2) - s * (box.y + box.h / 2);
+  applyCam();
+}
+/* whole office, filling the stage */
+function sceneFit(){
+  const svg = document.getElementById('scene');
+  if(!svg) return;
+  const vb = svg.viewBox.baseVal;
+  fitTo(visibleUserRect(svg), {x: vb.x, y: vb.y, w: vb.width, h: vb.height}, 1.4);
+}
+function sceneReset(){ sceneFit(); activeRoom = null; markRoomNav(null); setFocusMask(null); }
+
+function markRoomNav(roomId){
+  const nav = document.querySelector('.room-nav');
+  if(nav){
+    Array.prototype.forEach.call(nav.querySelectorAll('.room-tab'), function(b){
+      b.classList.toggle('on', !!roomId && b.getAttribute('data-room') === roomId);
+    });
+  }
+  const svg = document.getElementById('scene');
+  if(svg) svg.classList.toggle('focused', !!roomId);
+  const chip = document.querySelector('.scene-room-chip');
+  if(chip){
+    const room = roomId ? state.rooms.filter(function(r){ return r.id === roomId; })[0] : null;
+    if(room){
+      chip.style.display = '';
+      chip.querySelector('span').textContent = L(room);
+      chip.querySelector('i').style.background = room.color;
+    }else{
+      chip.style.display = 'none';
+    }
+  }
+}
+
+/* frame one room in the viewport at a readable zoom */
+function focusRoom(roomId){
+  const svg = document.getElementById('scene');
+  if(!svg) return;
+  const cell = buildPlan().cells.filter(function(c){ return c.room.id === roomId; })[0];
+  if(!cell) return;
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  [[cell.x0, cell.y0], [cell.x1, cell.y0], [cell.x1, cell.y1], [cell.x0, cell.y1]].forEach(function(c){
+    const p = isoPt(c[0], c[1]);
+    minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+    minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+  });
+  minY -= WALL_H + 20;
+  maxY += 8;
+  const padX = (maxX - minX) * 0.045, padY = (maxY - minY) * 0.045;
+  const box = {
+    x: minX - padX, y: minY - padY,
+    w: (maxX - minX) + padX * 2, h: (maxY - minY) + padY * 2
+  };
+  fitTo(visibleUserRect(svg), box);
+  setFocusMask(roomFootprint(cell));
+  activeRoom = roomId;
+  markRoomNav(roomId);
+}
+let sceneBooted = false;
 function initScene(){
   const svg = document.getElementById('scene');
   if(!svg) return;
   applyCam();
+  if(!sceneBooted){
+    sceneBooted = true;
+    if(window.matchMedia('(max-width: 900px)').matches){
+      const first = state.rooms.filter(function(r){ return r.kind !== 'reception'; })[0];
+      if(first) focusRoom(first.id);
+    }
+  }
+  markRoomNav(activeRoom);
   const pointers = new Map();
   let start = null, pinchStart = null, moved = 0;
 
@@ -244,6 +345,7 @@ function initScene(){
       moved = Math.max(moved, Math.hypot(dx, dy));
       cam.x = start.cx + dx; cam.y = start.cy + dy;
       applyCam();
+      if(moved > 6 && activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
     }else if(pointers.size === 2 && pinchStart){
       const arr = Array.from(pointers.values());
       const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
@@ -251,6 +353,7 @@ function initScene(){
       const target = Math.min(3.4, Math.max(0.55, pinchStart.s * (d / (pinchStart.d || 1))));
       zoomAt(target / cam.s, mid.x, mid.y);
       moved = 99;
+      if(activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
     }
   });
   function endPointer(e){
@@ -271,7 +374,21 @@ function initScene(){
     e.preventDefault();
     const p = svgPoint(svg, e.clientX, e.clientY);
     zoomAt(e.deltaY < 0 ? 1.12 : 0.89, p.x, p.y);
+    if(activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
   }, {passive:false});
+  if(!window.__sceneResize){
+    window.__sceneResize = true;
+    let lastW = window.innerWidth;
+    let tmr = null;
+    window.addEventListener('resize', function(){
+      clearTimeout(tmr);
+      tmr = setTimeout(function(){
+        if(Math.abs(window.innerWidth - lastW) < 100) return;
+        lastW = window.innerWidth;
+        if(activeRoom) focusRoom(activeRoom); else sceneFit();
+      }, 220);
+    });
+  }
   svg.addEventListener('keydown', function(e){
     const step = 26;
     if(e.key === 'ArrowLeft'){ cam.x += step; applyCam(); }
@@ -297,13 +414,19 @@ function renderScene(){
     const c = {available:'#2b8a63', busy:'#b9761f', waiting:'#c0453f'}[k];
     return '<span class="lg"><i style="background:' + c + '"></i>' + esc(statusLabel(k)) + '</span>';
   }).join('');
+  const nav = '<div class="room-nav" role="group" aria-label="' + esc(tr('sceneSub')) + '">' +
+    state.rooms.map(function(r){
+      return '<button type="button" class="room-tab" data-action="focus-room" data-room="' + esc(r.id) + '">' + esc(L(r)) + '</button>';
+    }).join('') + '</div>';
   return '<div class="scene-page">' +
     '<div class="scene-head"><div><h1 class="page-title">' + esc(tr('officeTitle')) + '</h1>' +
       '<p class="page-sub">' + esc(tr('sceneSub')) + '</p></div>' +
       '<div class="scene-head-right">' + chips +
         '<button class="btn btn-primary btn-sm" data-action="new-task">' + ic('plus','ic-sm') + esc(tr('newTask')) + '</button>' +
       '</div></div>' +
+    nav +
     '<div class="scene-stage">' + sceneSVG() +
+      '<div class="scene-room-chip" style="display:none"><i></i><span></span></div>' +
       '<div class="scene-tools">' +
         '<button class="icon-btn" data-action="zoom-in" aria-label="zoom in">' + ic('plus','ic-sm') + '</button>' +
         '<button class="icon-btn" data-action="zoom-out" aria-label="zoom out">' + ic('minus','ic-sm') + '</button>' +
