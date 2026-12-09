@@ -179,7 +179,7 @@ function openTaskModal(id, opts){
       '</div>' +
       '<div class="field"><label>' + esc(tr('taskOutput')) + '</label>' +
         '<textarea class="textarea" id="f-output" placeholder="' + esc(tr('handoffPh')) + '">' + esc(t.output || '') + '</textarea></div>' +
-      '<label class="check"><input type="checkbox" id="f-needs"' + (t.needsOwner ? ' checked' : '') + '> ' + esc(tr('taskNeedsOwner')) + '</label>' +
+      '<label class="check"><input type="checkbox" id="f-needs"' + (t.needsOwner ? ' checked' : '') + '><span>' + esc(tr('taskNeedsOwner')) + '</span></label>' +
       '<div class="handoff" id="handoff" hidden>' +
         '<div class="h">' + ic('arrowLeft','ic-sm') + esc(tr('handoffTitle')) + '</div>' +
         '<div class="field"><label>' + esc(tr('handoffNote')) + '</label>' +
