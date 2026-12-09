@@ -25,7 +25,7 @@ function seedState(){
     {name:'خدمة عملاء', nameEn:'Customer service'}
   ];
   const people = [
-    {id:'p-duda', name:'دودا', nameEn:'Duda', role:'إدارة', roleEn:'Management', roomId:'r-reception', status:'available',
+    {id:'p-duda', name:'دودا', nameEn:'Duda', role:'إدارة', roleEn:'Management', roomId:'r-reception', status:'available', isOwner:true,
       resp:['القرارات النهائية على التسليمات','مراجعة الأسعار والعروض','متابعة الحسابات والدفع'],
       respEn:['Final call on deliveries','Pricing and offers review','Accounts and payments'],
       lastUpdate:tISO(2)},
