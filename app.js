@@ -52,10 +52,11 @@ function render(){
   if(view === 'board') body = renderBoard();
   else if(view === 'today') body = renderToday();
   else if(view === 'settings') body = renderSettings();
-  else body = renderOffice();
+  else body = renderScene();
   document.getElementById('app').innerHTML = shell(body);
   setHash();
   if(view === 'board') attachDnD();
+  if(view === 'office') initScene();
 }
 
 /* ---------------- drawer ---------------- */
@@ -398,7 +399,10 @@ document.addEventListener('click', function(e){
     if(ui.mode === 'member' && ui.view === 'settings') ui.view = 'office';
     saveUI(); render();
   }
-  else if(a === 'open-desk'){ openDesk(id); }
+  else if(a === 'open-desk'){ if(typeof sceneDragged !== 'undefined' && sceneDragged) return; openDesk(id); }
+  else if(a === 'zoom-in'){ const s = document.getElementById('scene'); if(s){ const b = s.viewBox.baseVal; zoomAt(1.25, b.x + b.width/2, b.y + b.height/2); } }
+  else if(a === 'zoom-out'){ const s = document.getElementById('scene'); if(s){ const b = s.viewBox.baseVal; zoomAt(0.8, b.x + b.width/2, b.y + b.height/2); } }
+  else if(a === 'zoom-reset'){ sceneReset(); }
   else if(a === 'close-drawer'){ closeDesk(); }
   else if(a === 'close-modal'){ closeModal(); }
   else if(a === 'set-status'){
