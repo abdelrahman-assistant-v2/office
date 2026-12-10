@@ -25,20 +25,28 @@ function darken(hex, amt){
 
 /* ---- plan: reception strip + a grid of department rooms ---- */
 function buildPlan(){
-  const rec = state.rooms.filter(function(r){ return r.kind === 'reception'; });
-  const rooms = state.rooms.filter(function(r){ return r.kind !== 'reception'; });
-  const cols = Math.min(Math.max(rooms.length, 1), 2);
+  const rooms = state.rooms || [];
+  const rects = rooms.length && rooms.every(function(r){ return typeof r.x1 === 'number' && r.x1 > r.x0 && typeof r.y1 === 'number'; });
+  if(rects){
+    const cells = rooms.map(function(r){ return {room:r, x0:r.x0, y0:r.y0, x1:r.x1, y1:r.y1}; });
+    let w = 0, h = 0;
+    cells.forEach(function(c){ if(c.x1 > w) w = c.x1; if(c.y1 > h) h = c.y1; });
+    return {cells: cells, worldW: w, worldH: h};
+  }
+  const rec = rooms.filter(function(r){ return r.kind === 'reception'; });
+  const rest = rooms.filter(function(r){ return r.kind !== 'reception'; });
+  const cols = Math.min(Math.max(rest.length, 1), 2);
   const RW = 7.4, RD = 4.4, GAP = 0.5, REC_H = rec.length ? 2.0 : 0;
   const totalW = cols * RW + (cols - 1) * GAP;
   const cells = [];
   if(rec.length) cells.push({room: rec[0], x0: 0, y0: 0, x1: totalW, y1: REC_H});
-  rooms.forEach(function(r, i){
+  rest.forEach(function(r, i){
     const cx = i % cols, cy = Math.floor(i / cols);
     const x0 = cx * (RW + GAP), y0 = REC_H + GAP + cy * (RD + GAP);
     cells.push({room: r, x0: x0, y0: y0, x1: x0 + RW, y1: y0 + RD});
   });
-  const rows = Math.ceil(rooms.length / cols);
-  const worldH = REC_H + (rooms.length ? GAP + rows * (RD + GAP) : 0);
+  const rows = Math.ceil(rest.length / cols);
+  const worldH = REC_H + (rest.length ? GAP + rows * (RD + GAP) : 0);
   return {cells: cells, worldW: totalW, worldH: worldH};
 }
 
@@ -129,6 +137,34 @@ function counterSVG(x, y, w, d){  const a = isoPt(x, y), b = isoPt(x + w, y), c 
          '<polygon points="' + pts([shift(a,-h-2), shift(b,-h-2), shift(b,-h-9), shift(a,-h-9)]) + '" fill="#e2dacb" opacity=".8"/>';
 }
 
+function tableSVG(x, y, w, d, h){
+  const a = isoPt(x, y), b = isoPt(x + w, y), c = isoPt(x + w, y + d), e = isoPt(x, y + d);
+  const top = [shift(a,-h), shift(b,-h), shift(c,-h), shift(e,-h)];
+  return '<polygon points="' + pts([shift(e,-h), shift(c,-h), c, e]) + '" fill="#c9c0ae"/>' +
+         '<polygon points="' + pts([shift(c,-h), shift(b,-h), b, c]) + '" fill="#dbd3c3"/>' +
+         '<polygon points="' + pts(top) + '" fill="#efe9dc" stroke="#d2c9b7" stroke-width="1"/>';
+}
+function chairSVG(x, y){
+  const p = isoPt(x, y);
+  const w = 15, h = 11, bh = 13;
+  return '<polygon points="' + pts([[p[0]-w, p[1]-bh],[p[0], p[1]-bh+w*0.5],[p[0], p[1]+w*0.5],[p[0]-w, p[1]]]) + '" fill="#cfc6b4"/>' +
+         '<polygon points="' + pts([[p[0], p[1]-bh+w*0.5],[p[0]+w, p[1]-bh],[p[0]+w, p[1]],[p[0], p[1]+w*0.5]]) + '" fill="#ded6c5"/>' +
+         '<polygon points="' + pts([[p[0]-w, p[1]-bh],[p[0], p[1]-bh+w*0.5],[p[0]+w, p[1]-bh],[p[0], p[1]-bh-w*0.5]]) + '" fill="#e9e2d4"/>';
+}
+function fridgeSVG(x, y){
+  const a = isoPt(x, y), b = isoPt(x + 1.1, y), c = isoPt(x + 1.1, y + 0.85), e = isoPt(x, y + 0.85);
+  const h = 44;
+  return '<polygon points="' + pts([shift(e,-h), shift(c,-h), c, e]) + '" fill="#dfe1e0"/>' +
+         '<polygon points="' + pts([shift(c,-h), shift(b,-h), b, c]) + '" fill="#eef0ef"/>' +
+         '<polygon points="' + pts([shift(a,-h), shift(b,-h), shift(c,-h), shift(e,-h)]) + '" fill="#f6f7f6" stroke="#d6d8d7" stroke-width="1"/>' +
+         '<line x1="' + (a[0]).toFixed(1) + '" y1="' + (a[1]-h+8).toFixed(1) + '" x2="' + (b[0]).toFixed(1) + '" y2="' + (b[1]-h+8).toFixed(1) + '" stroke="#cfd3d1" stroke-width="1"/>';
+}
+function mugSVG(x, y){
+  const p = isoPt(x, y);
+  return '<ellipse cx="' + p[0].toFixed(1) + '" cy="' + (p[1]-6).toFixed(1) + '" rx="5" ry="2.6" fill="#f4f2ec" stroke="#cfc9ba"/>' +
+         '<rect x="' + (p[0]-5).toFixed(1) + '" y="' + (p[1]-14).toFixed(1) + '" width="10" height="8" rx="2" fill="#fff" stroke="#cfc9ba" stroke-width="1"/>';
+}
+
 /* ---- the scene ---- */
 let SEATS = {};   /* roomId -> [{x,y}] desk seat positions in world coords */
 function sceneSVG(){
@@ -174,6 +210,37 @@ function sceneSVG(){
       objects.push({ z: cy0 + 0.9, s: counterSVG(cx0, cy0, cw, cd) });
       return;
     }
+    if(room.kind === 'meeting'){
+      const tw = Math.min(w - 2.6, 4.4), td = 1.4;
+      const tx = cell.x0 + (w - tw) / 2, ty = cell.y0 + (d - td) / 2 - 0.15;
+      const chairs = [];
+      for(let i = 0; i < 3; i++){
+        const cx = tx + 0.7 + i * ((tw - 1.4) / 2);
+        chairs.push({x: cx, y: ty - 0.55});
+        chairs.push({x: cx, y: ty + td + 0.55});
+      }
+      SEATS[room.id] = chairs;
+      chairs.forEach(function(ch){ objects.push({ z: ch.x + ch.y - 0.3, s: chairSVG(ch.x, ch.y) }); });
+      objects.push({ z: tx + ty + 0.7, s: tableSVG(tx, ty, tw, td, 22) });
+      objects.push({ z: -997, s: plantSVG(cell.x0 + 0.75, cell.y0 + 0.85) });
+      return;
+    }
+    if(room.kind === 'kitchen'){
+      const cw2 = w - 5.4;
+      objects.push({ z: cell.x0 + cell.y0 + 0.4, s: counterSVG(cell.x0 + 0.8, cell.y0 + 0.5, cw2, 0.8) });
+      objects.push({ z: cell.x0 + 2.1 + cell.y0 + 0.7, s: mugSVG(cell.x0 + 2.1, cell.y0 + 0.72) });
+      objects.push({ z: cell.x0 + 4.6 + cell.y0 + 0.7, s: mugSVG(cell.x0 + 4.6, cell.y0 + 0.72) });
+      objects.push({ z: cell.x1 - 2.4 + cell.y0 + 0.45, s: fridgeSVG(cell.x1 - 2.6, cell.y0 + 0.45) });
+      SEATS[room.id] = [
+        {x: cell.x0 + 1.9, y: cell.y0 + 1.75}, {x: cell.x0 + 3.6, y: cell.y0 + 1.75},
+        {x: cell.x0 + 5.3, y: cell.y0 + 1.75}, {x: cell.x0 + 7.0, y: cell.y0 + 1.75}
+      ];
+      objects.push({ z: cell.x0 + 10.0 + cell.y0 + 2.0, s: tableSVG(cell.x0 + 10.1, cell.y0 + 2.0, 1.6, 1.6, 16) });
+      objects.push({ z: cell.x0 + 13.0 + cell.y0 + 2.0, s: tableSVG(cell.x0 + 13.1, cell.y0 + 2.0, 1.6, 1.6, 16) });
+      objects.push({ z: -996, s: plantSVG(cell.x0 + 8.6, cell.y0 + 1.4) });
+      return;
+    }
+    /* work rooms: one desk per person */
     const perRow = Math.min(Math.max(people.length, 1), 3);
     const gap = 0.92;
     const totalW = perRow * DESK_W + (perRow - 1) * gap;
@@ -579,33 +646,38 @@ function renderScene(){
   '</div>';
 }
 
-/* ================= living office =================
-   Every person is a small state machine: sit at their desk, stand up, walk a
-   real path through the aisles into another room, pause at the door, leave the
-   office and come back. Positions come from the same world grid the rooms are
-   drawn on, so people always walk on the floor. */
-const life = { raf:0, last:0, chars:[], plan:null, cells:{}, zAt:0, awayMax:2 };
+/* ================= a working office =================
+   Nobody wanders at random. Every person has an agenda built from real work:
+   sit at their desk on their own project, join a meeting in the meeting room,
+   walk to the kitchen for a coffee and come back, or stand at a colleague's
+   desk for a short talk. Paths follow the aisles between rooms, the pace is
+   calm, and each trip has a pause at the door. */
+const life = {
+  raf:0, last:0, chars:[], plan:null, cells:{}, zAt:0,
+  meeting:null, kitchenUser:null, chatPair:null, agendaAt:0,
+  nextMeetingAt:0, nextKitchenAt:0, nextChatAt:0
+};
 
 function isoRand(a, b){ return a + Math.random() * (b - a); }
 function cellAisle(cell){ return {x: cell.x0 + 0.62, y: cell.y1 - 0.5}; }
 function cellSeats(roomId){ return SEATS[roomId] || []; }
 
-/* waypoints from one room to another, walking the gaps between rooms */
+/* waypoints from one room to another, walking the aisles and the gaps between rooms */
 function routeBetween(fromCell, toCell){
   const GAP = 0.5;
   const a = cellAisle(fromCell), b = cellAisle(toCell);
-  if(fromCell === toCell) return [a];
+  if(fromCell === toCell) return [];
   let cy;
   if(toCell.y0 >= fromCell.y1) cy = fromCell.y1 + GAP / 2;
   else if(toCell.y1 <= fromCell.y0) cy = fromCell.y0 - GAP / 2;
   else cy = fromCell.y1 + GAP / 2;
   return [a, {x:a.x, y:cy}, {x:b.x, y:cy}, b];
 }
-function exitPoint(){ return {x: life.plan.worldW / 2, y: -0.55}; }
 
 function startOfficeLife(){
   if(life.raf){ cancelAnimationFrame(life.raf); life.raf = 0; }
   life.chars = []; life.last = 0; life.zAt = 0;
+  life.meeting = null; life.kitchenUser = null; life.chatPair = null; life.agendaAt = 0;
   const svg = document.getElementById('scene');
   if(!svg) return;
   const objs = svg.querySelector('#objs');
@@ -626,97 +698,148 @@ function startOfficeLife(){
     objs.insertAdjacentHTML('beforeend', '<g class="obj" data-z="' + (seat.x + seat.y).toFixed(2) + '">' + charSVG(p, (i % 3) * 11) + '</g>');
     const el = objs.lastElementChild;
     life.chars.push({
-      p:p, el:el, cell:cell,
-      x: seat.x, y: seat.y, home: {x:seat.x, y:seat.y},
-      path: [], sp: 1, wait: isoRand(400, 3200), mode:'sit',
-      bob: Math.random() * 6.28, op: 1, opTo: 1, away: false, walking: false, lift: 6
+      p:p, el:el, cell:cell, homeCell:cell,
+      x: seat.x, y: seat.y, home: {x:seat.x, y:seat.y}, homeSeat: seat,
+      path: [], sp: 0.7, wait: 0, mode: 'desk', bob: Math.random() * 6.28,
+      op: 1, opTo: 1, walking: false, lift: 6, until: 0, onArrive: null, talking: null
     });
   });
-  life.last = nowMs();
+  const now = nowMs();
+  /* first agenda lands a few seconds after the page opens so the office is alive at once */
+  life.nextMeetingAt = now + 1200;
+  life.nextKitchenAt = now + 900;
+  life.nextChatAt = now + 7000;
+  life.last = now;
   life.raf = requestAnimationFrame(lifeTick);
 }
 
-function travelTo(c, roomId){
-  const target = life.cells[roomId];
-  if(!target) return;
-  const seats = cellSeats(roomId);
-  const seat = seats.length ? seats[Math.floor(Math.random() * seats.length)] : cellAisle(target);
-  const route = routeBetween(c.cell, target).slice();
-  route.push({x: seat.x + isoRand(-0.35, 0.35), y: seat.y});
+/* ---- paths ---- */
+function walkTo(c, targetCell, targetPoint, speed, onArrive){
+  const route = routeBetween(c.cell, targetCell).slice();
+  route.push(targetPoint);
   c.path = route;
-  c.sp = isoRand(1.0, 1.45);
+  c.sp = speed;
   c.walking = true;
   c.mode = 'walk';
-  c.targetRoom = roomId;
+  c.targetCell = targetCell;
+  c.onArrive = onArrive || null;
+  c.lift = 0;
 }
-function wanderInRoom(c){
-  const cell = c.cell;
-  const x = isoRand(cell.x0 + 0.6, cell.x1 - 0.6);
-  const y = isoRand(cell.y0 + 0.8, cell.y1 - 0.4);
-  c.path = [{x:x, y:y}, {x:c.home.x, y:c.home.y}];
-  c.sp = isoRand(0.55, 0.8);
-  c.walking = true;
-  c.mode = 'wander';
+function deskSpot(c){ return {x:c.homeSeat.x, y:c.homeSeat.y}; }
+
+/* ---- the three purposeful trips ---- */
+function sendToMeeting(members, now){
+  const room = state.rooms.filter(function(r){ return r.kind === 'meeting'; })[0];
+  if(!room || !life.cells[room.id]) return false;
+  const cell = life.cells[room.id];
+  const seats = cellSeats(room.id);
+  if(seats.length < members.length) return false;
+  life.meeting = {members: members, startedAt: now, until: 0};
+  members.forEach(function(c, i){
+    walkTo(c, cell, {x: seats[i].x, y: seats[i].y}, isoRand(2.35, 2.65), function(){
+      c.mode = 'meeting';
+      c.cell = cell;
+      c.until = nowMs() + isoRand(38000, 62000);
+      c.talking = null;
+    });
+  });
+  return true;
 }
-function leaveOffice(c){
-  const route = routeBetween(c.cell, life.cells[state.rooms.filter(function(r){ return r.kind === 'reception'; })[0].id] || c.cell);
-  const ex = exitPoint();
-  const rec = state.rooms.filter(function(r){ return r.kind === 'reception'; })[0];
-  let path;
-  if(rec && life.cells[rec.id] && life.cells[rec.id] !== c.cell){
-    path = routeBetween(c.cell, life.cells[rec.id]).slice();
-  }else{ path = [cellAisle(c.cell)]; }
-  path.push(ex);
-  c.path = path;
-  c.sp = isoRand(0.95, 1.3);
-  c.walking = true;
-  c.mode = 'leave';
+function sendToKitchen(c, now){
+  const room = state.rooms.filter(function(r){ return r.kind === 'kitchen'; })[0];
+  if(!room || !life.cells[room.id]) return false;
+  const cell = life.cells[room.id];
+  const spots = cellSeats(room.id);
+  const spot = spots[Math.floor(Math.random() * spots.length)] || cellAisle(cell);
+  life.kitchenUser = c.p.id;
+  walkTo(c, cell, {x: spot.x, y: spot.y}, isoRand(2.2, 2.5), function(){
+    c.mode = 'kitchen';
+    c.cell = cell;
+    c.until = nowMs() + isoRand(9000, 17000);
+  });
+  return true;
 }
-function comeBack(c){
-  const rec = state.rooms.filter(function(r){ return r.kind === 'reception'; })[0];
-  const ex = exitPoint();
-  c.x = ex.x; c.y = ex.y;
-  c.op = 0; c.opTo = 1; c.away = false;
-  let path;
-  if(rec && life.cells[rec.id]){ path = [{x: cellAisle(life.cells[rec.id]).x, y: cellAisle(life.cells[rec.id]).y}]; }
-  else { path = []; }
-  path = path.concat([{x: cellAisle(c.cell).x, y: cellAisle(c.cell).y}, {x:c.home.x, y:c.home.y}]);
-  c.path = path;
-  c.sp = isoRand(0.95, 1.25);
-  c.walking = true;
-  c.mode = 'return';
+function sendToColleague(c, other, now){
+  const spot = {x: other.homeSeat.x + 0.85, y: other.homeSeat.y + 0.1};
+  life.chatPair = {a: c.p.id, b: other.p.id};
+  walkTo(c, other.homeCell, spot, isoRand(2.3, 2.6), function(){
+    c.mode = 'chat';
+    c.cell = other.homeCell;
+    c.until = nowMs() + isoRand(12000, 20000);
+    c.talking = other.p.id;
+  });
+  return true;
+}
+function backToDesk(c){
+  walkTo(c, c.homeCell, deskSpot(c), isoRand(2.2, 2.55), function(){
+    c.mode = 'desk';
+    c.cell = c.homeCell;
+    c.talking = null;
+  });
 }
 
-function decide(c){
-  const rooms = state.rooms.filter(function(r){ return r.kind !== 'reception'; });
-  const others = rooms.filter(function(r){ return r.id !== c.p.roomId; });
-  const awayNow = life.chars.filter(function(x){ return x.away; }).length;
-  const r = Math.random();
-  if(c.mode === 'away'){ comeBack(c); return; }
-  if(c.p.isOwner){                       /* the owner mostly holds the reception desk */
-    if(r < 0.35) travelTo(c, (others.length ? others : rooms)[Math.floor(Math.random() * (others.length || rooms.length))].id);
-    else c.wait = isoRand(9000, 22000);
-    return;
+/* ---- who does what, and when ---- */
+function agendaTick(now){
+  const free = function(c){ return c.mode === 'desk' && !c.walking; };
+
+  /* a meeting: two or three people, one at a time */
+  if(!life.meeting && now > life.nextMeetingAt){
+    const cands = life.chars.filter(free);
+    if(cands.length >= 2){
+      const size = cands.length >= 3 ? 3 : 2;
+      const picked = [];
+      const pool = cands.slice().sort(function(){ return Math.random() - 0.5; });
+      for(let i = 0; i < size; i++) picked.push(pool[i]);
+      if(sendToMeeting(picked, now)) life.nextMeetingAt = now + isoRand(70000, 110000);
+      else life.nextMeetingAt = now + 12000;
+    }else{
+      life.nextMeetingAt = now + 8000;
+    }
   }
-  if(r < 0.36 && others.length){
-    travelTo(c, others[Math.floor(Math.random() * others.length)].id);
-  }else if(r < 0.56){
-    wanderInRoom(c);
-  }else if(r < 0.64 && awayNow < life.awayMax){
-    leaveOffice(c);
-  }else{
-    c.wait = isoRand(3500, 14000);
+
+  /* coffee in the kitchen: one person at a time */
+  if(!life.kitchenUser && now > life.nextKitchenAt){
+    const cands = life.chars.filter(free);
+    if(cands.length){
+      const c = cands[Math.floor(Math.random() * cands.length)];
+      if(sendToKitchen(c, now)) life.nextKitchenAt = now + isoRand(26000, 44000);
+      else life.nextKitchenAt = now + 10000;
+    }else{
+      life.nextKitchenAt = now + 8000;
+    }
   }
+
+  /* a short talk at someone's desk */
+  if(!life.chatPair && now > life.nextChatAt){
+    const cands = life.chars.filter(free);
+    if(cands.length >= 2){
+      const a = cands[Math.floor(Math.random() * cands.length)];
+      const others = cands.filter(function(c){ return c !== a; });
+      const b = others[Math.floor(Math.random() * others.length)];
+      if(sendToColleague(a, b, now)) life.nextChatAt = now + isoRand(32000, 55000);
+      else life.nextChatAt = now + 12000;
+    }else{
+      life.nextChatAt = now + 10000;
+    }
+  }
+
+  /* people finish what they were doing and go back to their own desk */
+  life.chars.forEach(function(c){
+    if(c.walking) return;
+    if(c.mode === 'meeting' || c.mode === 'kitchen' || c.mode === 'chat'){
+      if(now > c.until){
+        if(c.mode === 'meeting' && life.meeting && life.meeting.members.every(function(m){ return m.mode !== 'meeting' || now > m.until; })){
+          life.meeting = null;
+        }
+        if(c.mode === 'kitchen' && life.kitchenUser === c.p.id) life.kitchenUser = null;
+        if(c.mode === 'chat' && life.chatPair && life.chatPair.a === c.p.id) life.chatPair = null;
+        backToDesk(c);
+      }
+    }
+  });
 }
 
 function stepChar(c, dt){
-  if(c.wait > 0){
-    c.wait -= dt * 1000;
-    if(c.wait <= 0){
-      if(c.mode === 'away'){ comeBack(c); }
-      else decide(c);
-    }
-  }
   if(c.path.length){
     const t = c.path[0];
     const dx = t.x - c.x, dy = t.y - c.y;
@@ -727,20 +850,18 @@ function stepChar(c, dt){
       c.path.shift();
       if(!c.path.length){
         c.walking = false;
-        if(c.mode === 'leave'){
-          c.away = true; c.mode = 'away'; c.opTo = 0; c.wait = isoRand(9000, 26000);
-        }else{
-          if(c.targetRoom){ c.cell = life.cells[c.targetRoom] || c.cell; c.targetRoom = null; }
-          c.mode = 'sit';
-          c.wait = isoRand(6000, 20000);
-        }
-      }else if(Math.random() < 0.16){
-        c.wait = isoRand(300, 900);      /* a short pause at a door */
+        if(c.targetCell){ c.cell = c.targetCell; c.targetCell = null; }
+        const fn = c.onArrive; c.onArrive = null;
+        if(fn) fn();
+      }else if(Math.random() < 0.5){
+        c.pause = 220 + Math.random() * 520;   /* a beat at the door, not a run */
       }
+    }else if(c.pause > 0){
+      c.pause -= dt * 1000;
     }else{
       c.x += dx / d * step;
       c.y += dy / d * step;
-      c.bob += dt * 9.5;
+      c.bob += dt * 6.4;
     }
   }
   c.op += (c.opTo - c.op) * Math.min(1, dt * 4);
@@ -752,20 +873,23 @@ function lifeTick(ts){
   const now = ts || nowMs();
   const dt = Math.min(0.05, Math.max(0, (now - life.last) / 1000));
   life.last = now;
+  if(now - life.agendaAt > 500){ life.agendaAt = now; agendaTick(now); }
   for(let i = 0; i < life.chars.length; i++){
     const c = life.chars[i];
     stepChar(c, dt);
     const pt = isoPt(c.x, c.y);
-    const bob = c.walking ? Math.abs(Math.sin(c.bob)) * -1.4 : Math.sin((now / 1100) + c.bob) * 0.45;
-    const liftTarget = c.walking ? 0 : 6;            /* seated people sit a little behind their desk */
+    const seated = !c.walking && c.mode !== 'kitchen' && c.mode !== 'chat';
+    const bob = c.walking
+      ? Math.abs(Math.sin(c.bob)) * -1.2
+      : Math.sin((now / 1200) + c.bob) * 0.4;
+    const liftTarget = seated ? 6 : 0;
     c.lift += (liftTarget - c.lift) * Math.min(1, dt * 5);
     c.el.setAttribute('transform', 'translate(' + pt[0].toFixed(2) + ',' + (pt[1] + bob - c.lift).toFixed(2) + ')');
     if(c.op < 0.999 || c.opTo < 0.999) c.el.setAttribute('opacity', c.op.toFixed(2));
-    c.el.setAttribute('data-z', (c.x + c.y - (c.walking ? 0 : 1.05)).toFixed(2));
+    c.el.setAttribute('data-z', (c.x + c.y - (seated ? 1.05 : 0)).toFixed(2));
     c.el.classList.toggle('is-walk', !!c.walking);
-    c.el.style.pointerEvents = c.op < 0.35 ? 'none' : '';
+    c.el.classList.toggle('is-talk', c.mode === 'chat' || c.mode === 'meeting');
   }
-  /* keep people sorted against the desks they stand behind */
   if(now - life.zAt > 180){
     life.zAt = now;
     const objs = svg.querySelector('#objs');
