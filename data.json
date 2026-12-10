@@ -1,5 +1,5 @@
 {
- "syncedAt": "2026-12-10T10:52:39+02:00",
+ "syncedAt": "2026-12-10T11:47:50+02:00",
  "source": {
   "kind": "clickup",
   "workspaceId": "1200470000012868",
@@ -25,7 +25,11 @@
    "nameEn": "Reception",
    "color": "#6b7280",
    "icon": "inbox",
-   "kind": "reception"
+   "kind": "reception",
+   "x0": 0,
+   "y0": 0,
+   "x1": 15.3,
+   "y1": 2.0
   },
   {
    "id": "r-cavlen",
@@ -33,7 +37,11 @@
    "nameEn": "Cavlen",
    "color": "#3b6ea5",
    "icon": "layers",
-   "spaceId": "1200470000062630"
+   "spaceId": "1200470000062630",
+   "x0": 0,
+   "y0": 2.5,
+   "x1": 7.4,
+   "y1": 6.9
   },
   {
    "id": "r-freelance",
@@ -41,7 +49,11 @@
    "nameEn": "Freelance",
    "color": "#b06a3c",
    "icon": "briefcase",
-   "spaceId": "1200470000062631"
+   "spaceId": "1200470000062631",
+   "x0": 7.9,
+   "y0": 2.5,
+   "x1": 15.3,
+   "y1": 6.9
   },
   {
    "id": "r-personal",
@@ -49,7 +61,35 @@
    "nameEn": "Personal",
    "color": "#6355b8",
    "icon": "sparkle",
-   "spaceId": "1200470000062632"
+   "spaceId": "1200470000062632",
+   "x0": 0,
+   "y0": 7.4,
+   "x1": 7.4,
+   "y1": 11.8
+  },
+  {
+   "id": "r-meeting",
+   "name": "غرفة الاجتماعات",
+   "nameEn": "Meeting room",
+   "color": "#2f7a5f",
+   "icon": "users",
+   "kind": "meeting",
+   "x0": 7.9,
+   "y0": 7.4,
+   "x1": 15.3,
+   "y1": 11.8
+  },
+  {
+   "id": "r-kitchen",
+   "name": "المطبخ",
+   "nameEn": "Kitchen",
+   "color": "#b08a3c",
+   "icon": "cup",
+   "kind": "kitchen",
+   "x0": 0,
+   "y0": 12.3,
+   "x1": 15.3,
+   "y1": 15.1
   }
  ],
  "people": [
