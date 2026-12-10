@@ -83,6 +83,7 @@ function openDesk(id){
             '<div class="status-set">' + STATUS_KEYS.map(function(k){
               return '<button data-action="set-status" data-id="' + p.id + '" data-status="' + k + '" class="' + (p.status === k ? 'is-on' : '') + '">' + esc(statusLabel(k)) + '</button>';
             }).join('') + '</div></div>') +
+      (typeof voiceSection === 'function' ? voiceSection(p) : '') +
       (isStream ? '' : '<div class="kv"><span class="sect-label">' + esc(tr('drawerResponsibilities')) + '</span>' +
         (resp.length ? '<ul class="resp-list" style="list-style:none;padding:0;margin:0">' + resp.map(function(r){
           return '<li>' + ic('check','ic-sm') + '<span>' + esc(r) + '</span></li>';
@@ -115,6 +116,7 @@ function openDesk(id){
   document.body.style.overflow = 'hidden';
 }
 function closeDesk(){
+  if(typeof voiceStop === 'function') voiceStop();
   document.getElementById('drawer').hidden = true;
   document.getElementById('scrim').hidden = true;
   document.body.style.overflow = '';
@@ -453,6 +455,18 @@ document.addEventListener('click', function(e){
   else if(a === 'new-task'){ openTaskModal(null, {status: el.dataset.status, assignee: el.dataset.assignee, roomId: el.dataset.room}); }
   else if(a === 'open-task'){ openTaskModal(id); }
   else if(a === 'view-task'){ openTaskView(id); }
+  else if(a === 'voice-talk'){ if(typeof voiceStart === 'function') voiceStart(id); }
+  else if(a === 'voice-stop'){ if(typeof voiceStop === 'function') voiceStop(); }
+  else if(a === 'voice-fallback'){
+    const fb = document.getElementById('voice-fallback');
+    if(fb){ fb.hidden = false; const i = document.getElementById('voice-input'); if(i) i.focus(); }
+  }
+  else if(a === 'voice-ask'){
+    const inp = document.getElementById('voice-input');
+    const q = inp ? inp.value.trim() : '';
+    if(!q) return;
+    if(typeof voiceAsk === 'function'){ voice.personId = id; voiceAsk(q); }
+  }
   else if(a === 'new-person'){ if(!canManage()) return toast(tr('memberOnly')); openPersonModal(null); }
   else if(a === 'edit-person'){ if(!canManage()) return toast(tr('memberOnly')); closeDesk(); openPersonModal(id); }
   else if(a === 'del-person'){
