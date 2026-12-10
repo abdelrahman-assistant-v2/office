@@ -629,7 +629,7 @@ function startOfficeLife(){
       p:p, el:el, cell:cell,
       x: seat.x, y: seat.y, home: {x:seat.x, y:seat.y},
       path: [], sp: 1, wait: isoRand(400, 3200), mode:'sit',
-      bob: Math.random() * 6.28, op: 1, opTo: 1, away: false, walking: false
+      bob: Math.random() * 6.28, op: 1, opTo: 1, away: false, walking: false, lift: 6
     });
   });
   life.last = nowMs();
@@ -757,9 +757,11 @@ function lifeTick(ts){
     stepChar(c, dt);
     const pt = isoPt(c.x, c.y);
     const bob = c.walking ? Math.abs(Math.sin(c.bob)) * -1.4 : Math.sin((now / 1100) + c.bob) * 0.45;
-    c.el.setAttribute('transform', 'translate(' + pt[0].toFixed(2) + ',' + (pt[1] + bob).toFixed(2) + ')');
+    const liftTarget = c.walking ? 0 : 6;            /* seated people sit a little behind their desk */
+    c.lift += (liftTarget - c.lift) * Math.min(1, dt * 5);
+    c.el.setAttribute('transform', 'translate(' + pt[0].toFixed(2) + ',' + (pt[1] + bob - c.lift).toFixed(2) + ')');
     if(c.op < 0.999 || c.opTo < 0.999) c.el.setAttribute('opacity', c.op.toFixed(2));
-    c.el.setAttribute('data-z', (c.x + c.y).toFixed(2));
+    c.el.setAttribute('data-z', (c.x + c.y - (c.walking ? 0 : 1.05)).toFixed(2));
     c.el.classList.toggle('is-walk', !!c.walking);
     c.el.style.pointerEvents = c.op < 0.35 ? 'none' : '';
   }
