@@ -63,6 +63,7 @@ function render(){
 function openDesk(id){
   const p = personById(id);
   if(!p) return;
+  if(typeof selectChar === 'function') selectChar(p.id);
   const locked = (ui.mode === 'member' && p.id !== ui.memberId);
   const room = roomById(p.roomId);
   const drawer = document.getElementById('drawer');
@@ -399,7 +400,7 @@ document.addEventListener('click', function(e){
     if(ui.mode === 'member' && ui.view === 'settings') ui.view = 'office';
     saveUI(); render();
   }
-  else if(a === 'open-desk'){ if(typeof sceneDragged !== 'undefined' && sceneDragged) return; openDesk(id); }
+  else if(a === 'open-desk'){ if(typeof sceneSuppressOpen === 'function' && sceneSuppressOpen()) return; openDesk(id); }
   else if(a === 'zoom-in' || a === 'zoom-out'){
     const s = document.getElementById('scene');
     if(s){ const v = visibleUserRect(s); zoomAt(a === 'zoom-in' ? 1.25 : 0.8, v.x + v.w/2, v.y + v.h/2); }

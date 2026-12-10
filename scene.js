@@ -93,13 +93,16 @@ function personSVG(p, cell, sx, sy){
   const st = locked ? '#a8acb3' : ({available:'#2b8a63', busy:'#b9761f', waiting:'#c0453f'}[p.status] || '#8a8f98');
   const name = L(p);
   const hair = locked ? '#8f9298' : '#3f4149';
+  /* hit box + highlight ring are resized to real pixels by sizeHitAreas() */
+  const hx = (sx - 24).toFixed(1), hy = (sy - 64).toFixed(1);
   return '<g class="char" data-action="open-desk" data-id="' + p.id + '" tabindex="0" role="button" aria-label="' + esc(name) + ' — ' + esc(statusLabel(p.status)) + '">' +
+    '<rect class="char-ring" x="' + hx + '" y="' + hy + '" width="48" height="68" rx="12" fill="none" vector-effect="non-scaling-stroke"/>' +
     '<rect x="' + (sx - 9).toFixed(1) + '" y="' + (sy - 33).toFixed(1) + '" width="18" height="24" rx="7" fill="' + torso + '" stroke="' + edge + '" stroke-width=".9"/>' +
     '<circle cx="' + sx.toFixed(1) + '" cy="' + (sy - 41).toFixed(1) + '" r="7.8" fill="' + (locked ? '#e6e7e9' : '#eedac6') + '" stroke="' + edge + '" stroke-width=".9"/>' +
     '<path d="M' + (sx - 7.8).toFixed(1) + ' ' + (sy - 42).toFixed(1) + ' a7.8 7.8 0 0 1 15.6 0 z" fill="' + hair + '"/>' +
     '<text x="' + sx.toFixed(1) + '" y="' + (sy - 53).toFixed(1) + '" text-anchor="middle" class="char-name">' + esc(name) + '</text>' +
     '<circle cx="' + (sx + 16).toFixed(1) + '" cy="' + (sy - 51).toFixed(1) + '" r="3.6" fill="' + st + '" stroke="#fff" stroke-width="1.5"/>' +
-    '<rect x="' + (sx - 30).toFixed(1) + '" y="' + (sy - 68).toFixed(1) + '" width="60" height="72" fill="transparent"/>' +
+    '<rect class="char-hit" data-cx="' + sx.toFixed(1) + '" data-cy="' + (sy - 30).toFixed(1) + '" x="' + hx + '" y="' + hy + '" width="48" height="68" fill="#000" pointer-events="all"/>' +
   '</g>';
 }
 function plantSVG(x, y){
@@ -201,18 +204,72 @@ function sceneSVG(){
 
 /* ---- camera ---- */
 let cam = {s:1, x:0, y:0};
-let sceneDragged = false;
 let activeRoom = null;
+let selectedId = null;
+const TAP_SLOP_PX = 14;   /* how far a finger may wander and still count as a tap */
+const TAP_MAX_MS = 800;
+let tapHandledAt = -1e9, dragEndedAt = -1e9;
+
+function nowMs(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
+/* true right after a tap opened a card, or right after a drag: stops the same gesture
+   from opening a second card through the click event that follows it */
+function sceneSuppressOpen(){
+  const t = nowMs();
+  return (t - tapHandledAt) < 600 || (t - dragEndedAt) < 600;
+}
 
 function applyCam(){
   const g = document.getElementById('cam');
   if(g) g.setAttribute('transform', 'translate(' + cam.x.toFixed(2) + ',' + cam.y.toFixed(2) + ') scale(' + cam.s.toFixed(3) + ')');
+  sizeHitAreas();
 }
 function svgPoint(svg, clientX, clientY){
   const p = svg.createSVGPoint();
   p.x = clientX; p.y = clientY;
   const m = svg.getScreenCTM();
   return m ? p.matrixTransform(m.inverse()) : {x:0,y:0};
+}
+/* CSS pixels per viewBox unit, after the letterboxed fit */
+function viewBoxScale(svg){
+  const m = svg && svg.getScreenCTM();
+  if(!m) return 1;
+  return Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+}
+/* every character keeps a hit box of at least 46x46 CSS px on screen, at any zoom */
+function sizeHitAreas(){
+  const svg = document.getElementById('scene');
+  if(!svg) return;
+  const s = viewBoxScale(svg) * cam.s;   /* CSS px per cam user unit */
+  if(!s) return;
+  const w = Math.max(48, 46 / s), h = Math.max(68, 46 / s);
+  Array.prototype.forEach.call(svg.querySelectorAll('.char'), function(g){
+    const hit = g.querySelector('.char-hit');
+    const ring = g.querySelector('.char-ring');
+    if(!hit) return;
+    const cx = parseFloat(hit.getAttribute('data-cx')), cy = parseFloat(hit.getAttribute('data-cy'));
+    const x = cx - w / 2, y = cy - h / 2;
+    hit.setAttribute('x', x.toFixed(1)); hit.setAttribute('y', y.toFixed(1));
+    hit.setAttribute('width', w.toFixed(1)); hit.setAttribute('height', h.toFixed(1));
+    if(ring){
+      ring.setAttribute('x', (x - 2).toFixed(1)); ring.setAttribute('y', (y - 2).toFixed(1));
+      ring.setAttribute('width', (w + 4).toFixed(1)); ring.setAttribute('height', (h + 4).toFixed(1));
+    }
+  });
+}
+/* nearest character to a screen point, within thumb reach */
+function charAtPoint(x, y){
+  const svg = document.getElementById('scene');
+  if(!svg) return null;
+  let best = null, bestD = Infinity;
+  Array.prototype.forEach.call(svg.querySelectorAll('.char'), function(g){
+    const hit = g.querySelector('.char-hit');
+    if(!hit) return;
+    const r = hit.getBoundingClientRect();
+    if(!r.width && !r.height) return;
+    const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+    if(d < bestD){ bestD = d; best = g; }
+  });
+  return (best && bestD <= 44) ? best : null;
 }
 function zoomAt(factor, cx, cy){
   const ns = Math.min(3.4, Math.max(0.55, cam.s * factor));
@@ -283,6 +340,32 @@ function markRoomNav(roomId){
   }
 }
 
+/* ---- selection: the picked person's bar under the scene (the fallback button lives there) ---- */
+function selectChar(id){
+  selectedId = id || null;
+  markSelected(selectedId);
+}
+function markSelected(id){
+  const svg = document.getElementById('scene');
+  if(svg){
+    Array.prototype.forEach.call(svg.querySelectorAll('.char'), function(g){
+      g.classList.toggle('is-sel', !!id && g.getAttribute('data-id') === id);
+    });
+  }
+  const pick = document.getElementById('scene-pick');
+  if(!pick) return;
+  const p = id ? personById(id) : null;
+  if(!p){ pick.hidden = true; pick.innerHTML = ''; return; }
+  const room = roomById(p.roomId);
+  pick.hidden = false;
+  pick.innerHTML = '<span class="pick-label">' + esc(tr('pickHint')) + '</span>' +
+    '<span class="avatar" style="background:' + colorFor(p.id) + '">' + esc(initials(L(p))) + '</span>' +
+    '<span class="pick-txt"><b>' + esc(L(p)) + '</b>' +
+      '<span class="pick-meta">' + esc(L(p,'role')) + (room ? ' · ' + esc(L(room)) : '') + ' · ' + esc(statusLabel(p.status)) + '</span></span>' +
+    '<button type="button" class="btn btn-primary btn-sm pick-open" data-action="open-desk" data-id="' + esc(p.id) + '">' +
+      ic('office','ic-sm') + esc(tr('deskOpen')) + '</button>';
+}
+
 /* frame one room in the viewport at a readable zoom */
 function focusRoom(roomId){
   const svg = document.getElementById('scene');
@@ -307,6 +390,16 @@ function focusRoom(roomId){
   activeRoom = roomId;
   markRoomNav(roomId);
 }
+/* the synthetic click that follows a tap must never land on the card that
+   just opened under the finger */
+document.addEventListener('click', function(e){
+  if(nowMs() - tapHandledAt > 400) return;
+  const t = e.target;
+  if(t && t.closest && t.closest('#scene')) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
 let sceneBooted = false;
 function initScene(){
   const svg = document.getElementById('scene');
@@ -320,61 +413,89 @@ function initScene(){
     }
   }
   markRoomNav(activeRoom);
+  markSelected(selectedId);
+
   const pointers = new Map();
-  let start = null, pinchStart = null, moved = 0;
+  let drag = null, pinchStart = null;
+
+  function pressChar(g){
+    Array.prototype.forEach.call(svg.querySelectorAll('.char.is-press'), function(x){ x.classList.remove('is-press'); });
+    if(g) g.classList.add('is-press');
+  }
+  function clearRoomFocus(){
+    if(!activeRoom) return;
+    activeRoom = null; markRoomNav(null); setFocusMask(null);
+  }
 
   svg.addEventListener('pointerdown', function(e){
     pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
     try{ svg.setPointerCapture(e.pointerId); }catch(err){}
     if(pointers.size === 1){
-      const p = svgPoint(svg, e.clientX, e.clientY);
-      start = {px:p.x, py:p.y, cx:cam.x, cy:cam.y};
-      moved = 0;
+      /* decide what was pressed in screen pixels, not scene units */
+      drag = {x0:e.clientX, y0:e.clientY, cx:cam.x, cy:cam.y, t0:Date.now(), moved:false,
+              char: charAtPoint(e.clientX, e.clientY)};
+      pressChar(drag.char);
     }else if(pointers.size === 2){
       const arr = Array.from(pointers.values());
       pinchStart = { d: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y), s: cam.s };
-      start = null;
+      drag = null;
+      pressChar(null);
     }
   });
+
   svg.addEventListener('pointermove', function(e){
     if(!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    if(pointers.size === 1 && start){
-      const p = svgPoint(svg, e.clientX, e.clientY);
-      const dx = p.x - start.px, dy = p.y - start.py;
-      moved = Math.max(moved, Math.hypot(dx, dy));
-      cam.x = start.cx + dx; cam.y = start.cy + dy;
+    if(pointers.size === 1 && drag){
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if(!drag.moved && Math.hypot(dx, dy) < TAP_SLOP_PX) return;   /* still a tap, do not pan */
+      if(!drag.moved){ drag.moved = true; pressChar(null); }
+      const k = 1 / viewBoxScale(svg);   /* screen px -> viewBox units */
+      cam.x = drag.cx + dx * k;
+      cam.y = drag.cy + dy * k;
       applyCam();
-      if(moved > 6 && activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
+      clearRoomFocus();
     }else if(pointers.size === 2 && pinchStart){
       const arr = Array.from(pointers.values());
       const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
       const mid = svgPoint(svg, (arr[0].x + arr[1].x)/2, (arr[0].y + arr[1].y)/2);
       const target = Math.min(3.4, Math.max(0.55, pinchStart.s * (d / (pinchStart.d || 1))));
       zoomAt(target / cam.s, mid.x, mid.y);
-      moved = 99;
-      if(activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
+      clearRoomFocus();
     }
   });
-  function endPointer(e){
+
+  function endPointer(e, canceled){
+    const d = drag;
+    const isTap = !canceled && !!d && !d.moved && pointers.size === 1 && (Date.now() - d.t0) < TAP_MAX_MS;
     pointers.delete(e.pointerId);
+    pressChar(null);
     if(pointers.size === 0){
-      if(moved > 6){ sceneDragged = true; setTimeout(function(){ sceneDragged = false; }, 80); }
-      start = null; pinchStart = null;
+      if(d && d.moved) dragEndedAt = nowMs();
+      drag = null; pinchStart = null;
+      if(isTap){
+        tapHandledAt = nowMs();
+        const pickedId = d.char ? d.char.getAttribute('data-id') : null;
+        /* open after the browser's synthetic click, so that click cannot land
+           on a button inside the card that just appeared under the finger */
+        setTimeout(function(){
+          if(pickedId){ selectChar(pickedId); openDesk(pickedId); }
+          else { selectChar(null); }
+        }, 0);
+      }
     }else if(pointers.size === 1){
       const arr = Array.from(pointers.values());
       pinchStart = null;
-      const p = svgPoint(svg, arr[0].x, arr[0].y);
-      start = {px:p.x, py:p.y, cx:cam.x, cy:cam.y};
+      drag = {x0:arr[0].x, y0:arr[0].y, cx:cam.x, cy:cam.y, t0:Date.now(), moved:true, char:null};
     }
   }
-  svg.addEventListener('pointerup', endPointer);
-  svg.addEventListener('pointercancel', endPointer);
+  svg.addEventListener('pointerup', function(e){ endPointer(e, false); });
+  svg.addEventListener('pointercancel', function(e){ endPointer(e, true); });
   svg.addEventListener('wheel', function(e){
     e.preventDefault();
     const p = svgPoint(svg, e.clientX, e.clientY);
     zoomAt(e.deltaY < 0 ? 1.12 : 0.89, p.x, p.y);
-    if(activeRoom){ activeRoom = null; markRoomNav(null); setFocusMask(null); }
+    clearRoomFocus();
   }, {passive:false});
   if(!window.__sceneResize){
     window.__sceneResize = true;
@@ -386,10 +507,18 @@ function initScene(){
         if(Math.abs(window.innerWidth - lastW) < 100) return;
         lastW = window.innerWidth;
         if(activeRoom) focusRoom(activeRoom); else sceneFit();
+        sizeHitAreas();
       }, 220);
     });
   }
   svg.addEventListener('keydown', function(e){
+    const charEl = (e.target && e.target.closest) ? e.target.closest('.char') : null;
+    if(charEl && (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')){
+      e.preventDefault();
+      selectChar(charEl.getAttribute('data-id'));
+      openDesk(charEl.getAttribute('data-id'));
+      return;
+    }
     const step = 26;
     if(e.key === 'ArrowLeft'){ cam.x += step; applyCam(); }
     if(e.key === 'ArrowRight'){ cam.x -= step; applyCam(); }
@@ -425,6 +554,8 @@ function renderScene(){
         '<button class="btn btn-primary btn-sm" data-action="new-task">' + ic('plus','ic-sm') + esc(tr('newTask')) + '</button>' +
       '</div></div>' +
     nav +
+    '<div class="scene-tip">' + ic('user','ic-sm') + '<b>' + esc(tr('tapHint')) + '</b>' +
+      '<span class="tip-sub">' + esc(tr('tapHintSub')) + '</span></div>' +
     '<div class="scene-stage">' + sceneSVG() +
       '<div class="scene-room-chip" style="display:none"><i></i><span></span></div>' +
       '<div class="scene-tools">' +
@@ -435,5 +566,6 @@ function renderScene(){
       '<div class="scene-legend">' + legend + '</div>' +
       '<div class="scene-hint">' + esc(tr('sceneHint')) + '</div>' +
     '</div>' +
+    '<div class="scene-pick" id="scene-pick" hidden></div>' +
   '</div>';
 }
