@@ -12,7 +12,7 @@ function shell(body){
     '<div class="brand"><span class="brand-mark">' + ic('office','ic-lg') + '</span>' +
       '<div style="min-width:0"><div class="brand-name">' + esc(tr('brand')) + '</div>' +
       '<div class="brand-sub">' + esc(tr('brandSub')) + '</div></div>' +
-      '<span class="demo-pill">' + ic('dot','ic-sm') + esc(tr('demo')) + '</span></div>' +
+      '<span class="demo-pill' + (state.isDemo ? '' : ' demo-pill--live') + '">' + ic('dot','ic-sm') + esc(state.isDemo ? tr('demo') : tr('live')) + '</span></div>' +
     '<nav class="nav">' +
       navBtn('office','office',tr('navOffice')) + navBtn('board','board',tr('navBoard')) +
       navBtn('today','sun',tr('navToday')) + (canManage() ? navBtn('settings','settings',tr('navSettings')) : '') +
@@ -74,21 +74,29 @@ function openDesk(id){
   }else{
     const resp = (ui.lang === 'en' && p.respEn && p.respEn.length ? p.respEn : p.resp) || [];
     const tasks = openTasksOf(p.id);
+    const isStream = !!p.listId;
     body = '<div class="drawer-body">' +
-      '<div class="kv"><span class="sect-label">' + esc(tr('drawerStatus')) + '</span>' +
-        '<div class="status-set">' + STATUS_KEYS.map(function(k){
-          return '<button data-action="set-status" data-id="' + p.id + '" data-status="' + k + '" class="' + (p.status === k ? 'is-on' : '') + '">' + esc(statusLabel(k)) + '</button>';
-        }).join('') + '</div></div>' +
-      '<div class="kv"><span class="sect-label">' + esc(tr('drawerResponsibilities')) + '</span>' +
+      (isStream
+        ? '<div class="kv"><span class="sect-label">' + esc(tr('drawerStatus')) + '</span>' +
+            '<span class="st st--' + p.status + '"><i class="dot"></i>' + esc(statusLabel(p.status)) + '</span></div>'
+        : '<div class="kv"><span class="sect-label">' + esc(tr('drawerStatus')) + '</span>' +
+            '<div class="status-set">' + STATUS_KEYS.map(function(k){
+              return '<button data-action="set-status" data-id="' + p.id + '" data-status="' + k + '" class="' + (p.status === k ? 'is-on' : '') + '">' + esc(statusLabel(k)) + '</button>';
+            }).join('') + '</div></div>') +
+      (isStream ? '' : '<div class="kv"><span class="sect-label">' + esc(tr('drawerResponsibilities')) + '</span>' +
         (resp.length ? '<ul class="resp-list" style="list-style:none;padding:0;margin:0">' + resp.map(function(r){
           return '<li>' + ic('check','ic-sm') + '<span>' + esc(r) + '</span></li>';
-        }).join('') + '</ul>' : '<p class="tiny muted">' + esc(tr('noResp')) + '</p>') + '</div>' +
+        }).join('') + '</ul>' : '<p class="tiny muted">' + esc(tr('noResp')) + '</p>') + '</div>') +
+      (p.listName ? '<div class="kv"><span class="sect-label">' + esc(tr('cuProject')) + '</span>' +
+        '<div class="cu-box"><div class="cu-name">' + esc(p.listName) + '</div>' +
+          '<div class="cu-meta">' + esc(tr('cuMeta',{open:(p.openCount||0), total:(p.total||0)})) + '</div>' +
+          '<a class="btn btn-sm" href="' + esc(p.listUrl) + '" target="_blank" rel="noopener">' + ic('arrowLeft','ic-sm') + esc(tr('cuOpen')) + '</a></div></div>' : '') +
       '<div class="kv"><span class="sect-label">' + esc(tr('drawerTasks')) + '</span>' +
         (tasks.length ? tasks.map(function(t){
           const r = roomById(t.roomId);
-          return '<button class="task-line" data-action="open-task" data-id="' + t.id + '">' +
+          return '<button class="task-line" data-action="' + (t.url ? 'view-task' : 'open-task') + '" data-id="' + t.id + '">' +
             '<span class="grow"><span class="t">' + esc(L(t,'title')) + '</span>' +
-            '<span class="s">' + esc(colLabel(t.status)) + (r ? ' · ' + esc(L(r)) : '') + ' · ' + esc(fmtDate(t.due)) + '</span></span>' +
+            '<span class="s">' + esc(colLabel(t.status)) + (r ? ' · ' + esc(L(r)) : '') + ' · ' + esc(t.due ? fmtDate(t.due) : fmtWhen(t.updatedAt || t.createdAt)) + '</span></span>' +
             (t.needsOwner ? '<span class="flag-owner">' + ic('flag','ic-sm') + '</span>' : '') + '</button>';
         }).join('') : '<p class="tiny muted">' + esc(tr('drawerNoTasks')) + '</p>') + '</div>' +
       '<div class="kv"><span class="sect-label">' + esc(tr('drawerLast')) + '</span>' +
@@ -142,6 +150,30 @@ function histItem(h){
     (next ? '<div class="meta">' + esc(tr('histNext',{name:L(next)})) + '</div>' : '') +
     '<div class="meta">' + esc(fmtWhen(h.at)) + '</div></div></div>';
 }
+function openTaskView(id){
+  const t = state.tasks.filter(function(x){ return x.id === id; })[0];
+  if(!t) return;
+  const p = personById(t.assigneeId);
+  const room = roomById(t.roomId);
+  openModal('<div class="modal-head"><h3>' + esc(tr('cuTask')) + '</h3>' +
+    '<button class="icon-btn" data-action="close-modal" aria-label="' + esc(tr('close')) + '">' + ic('x') + '</button></div>' +
+    '<div class="modal-body">' +
+      '<div class="cu-title">' + esc(L(t,'title')) + '</div>' +
+      '<div class="cu-tags">' +
+        '<span class="chip"><i class="dot" style="background:' + COL_COLORS[t.status] + '"></i>' + esc(colLabel(t.status)) + '</span>' +
+        (t.cuStatus ? '<span class="chip">' + esc(t.cuStatus) + '</span>' : '') +
+        (room ? '<span class="chip"><i class="dot" style="background:' + room.color + '"></i>' + esc(L(room)) + '</span>' : '') +
+        (p ? '<span class="chip">' + esc(L(p)) + '</span>' : '') +
+      '</div>' +
+      (t.output ? '<p class="cu-desc">' + esc(t.output) + '</p>' : '') +
+      '<div class="kv"><span class="sect-label">' + esc(tr('cuUpdated')) + '</span><p class="tiny">' + esc(fmtWhen(t.updatedAt)) + '</p></div>' +
+    '</div>' +
+    '<div class="modal-foot"><div class="spacer"></div>' +
+      '<button class="btn" data-action="close-modal">' + esc(tr('close')) + '</button>' +
+      '<a class="btn btn-primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + ic('arrowLeft','ic-sm') + esc(tr('cuOpen')) + '</a>' +
+    '</div>', 520);
+}
+
 function openTaskModal(id, opts){
   opts = opts || {};
   const existing = id ? state.tasks.filter(function(t){ return t.id === id; })[0] : null;
@@ -372,6 +404,7 @@ function attachDnD(){
       const status = col.dataset.col;
       const t = state.tasks.filter(function(x){ return x.id === id; })[0];
       if(!t || t.status === status) return;
+      if(t.url){ toast(tr('cuReadOnly')); return; }
       openTaskModal(id, {status: status});
       const sel = document.getElementById('f-status');
       if(sel){ sel.value = status; sel.dispatchEvent(new Event('change')); }
@@ -419,6 +452,7 @@ document.addEventListener('click', function(e){
   }
   else if(a === 'new-task'){ openTaskModal(null, {status: el.dataset.status, assignee: el.dataset.assignee, roomId: el.dataset.room}); }
   else if(a === 'open-task'){ openTaskModal(id); }
+  else if(a === 'view-task'){ openTaskView(id); }
   else if(a === 'new-person'){ if(!canManage()) return toast(tr('memberOnly')); openPersonModal(null); }
   else if(a === 'edit-person'){ if(!canManage()) return toast(tr('memberOnly')); closeDesk(); openPersonModal(id); }
   else if(a === 'del-person'){
@@ -500,11 +534,7 @@ document.addEventListener('keydown', function(e){
 });
 
 /* ---------------- init ---------------- */
-(function init(){
-  loadUI();
-  const loaded = loadState();
-  state = loaded || seedState();
-  if(!loaded) saveState();
+function boot(){
   const hv = viewFromHash();
   if(hv) ui.view = hv;
   if(!ui.memberId){
@@ -512,4 +542,17 @@ document.addEventListener('keydown', function(e){
     ui.memberId = other ? other.id : null;
   }
   render();
+}
+(function init(){
+  loadUI();
+  state = loadState() || seedState();     /* something to show while the snapshot loads */
+  boot();
+  fetchLiveData().then(function(live){
+    state = live;
+    boot();
+  }).catch(function(err){
+    /* offline or the snapshot is missing: keep the local copy */
+    console.warn('[office] live data unavailable:', err && err.message);
+    if(DATA_META) DATA_META = null;
+  });
 })();

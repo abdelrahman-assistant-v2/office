@@ -21,6 +21,7 @@ function pageHead(title, sub, actions){
     (actions ? '<div class="page-head-actions">' + actions + '</div>' : '') + '</div>';
 }
 function newTaskBtn(){
+  if(!state.isDemo) return '';   /* live ClickUp tasks are created in ClickUp, not here */
   return '<button class="btn btn-primary" data-action="new-task">' + ic('plus','ic-sm') + esc(tr('newTask')) + '</button>';
 }
 
@@ -105,7 +106,9 @@ function taskCard(t){
     '<div class="tcard-title">' + esc(L(t,'title')) + '</div>' +
     '<div class="tcard-foot">' +
       (p ? '<span class="avatar" style="background:' + colorFor(p.id) + '" title="' + esc(L(p)) + '">' + esc(initials(L(p))) + '</span>' : '') +
-      '<span class="due' + (late ? ' due--late' : today ? ' due--today' : '') + '">' + ic('calendar','ic-sm') + esc(fmtDate(t.due)) + '</span>' +
+      (t.due
+        ? '<span class="due' + (late ? ' due--late' : today ? ' due--today' : '') + '">' + ic('calendar','ic-sm') + esc(fmtDate(t.due)) + '</span>'
+        : '<span class="due">' + ic('clock','ic-sm') + esc(fmtWhen(t.updatedAt || t.createdAt)) + '</span>') +
     '</div></div>';
 }
 function renderBoard(){

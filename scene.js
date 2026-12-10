@@ -86,23 +86,28 @@ function deskSVG(x, y){
          '<polygon points="' + pts(top) + '" fill="#e8e1d2" stroke="#cdc4b2" stroke-width="1"/>' +
          monitor;
 }
-function personSVG(p, cell, sx, sy){
+/* a character is built once at its own origin (feet at 0,0) and then moved with a transform */
+function charSVG(p, lift){
+  const room = roomById(p.roomId) || {color:'#6b7280'};
   const locked = (ui.mode === 'member' && p.id !== ui.memberId);
-  const torso = locked ? '#d9dadd' : mixWhite(cell.room.color, .22);
-  const edge = locked ? '#b9bcc1' : darken(cell.room.color, .2);
+  const torso = locked ? '#d9dadd' : mixWhite(room.color, .22);
+  const edge = locked ? '#b9bcc1' : darken(room.color, .2);
   const st = locked ? '#a8acb3' : ({available:'#2b8a63', busy:'#b9761f', waiting:'#c0453f'}[p.status] || '#8a8f98');
-  const name = L(p);
   const hair = locked ? '#8f9298' : '#3f4149';
-  /* hit box + highlight ring are resized to real pixels by sizeHitAreas() */
-  const hx = (sx - 24).toFixed(1), hy = (sy - 64).toFixed(1);
+  const name = L(p);
+  const label = p.short || (name.length > 12 ? name.slice(0, 11) + '…' : name);
+  const ly = -53 - (lift || 0);
   return '<g class="char" data-action="open-desk" data-id="' + p.id + '" tabindex="0" role="button" aria-label="' + esc(name) + ' — ' + esc(statusLabel(p.status)) + '">' +
-    '<rect class="char-ring" x="' + hx + '" y="' + hy + '" width="48" height="68" rx="12" fill="none" vector-effect="non-scaling-stroke"/>' +
-    '<rect x="' + (sx - 9).toFixed(1) + '" y="' + (sy - 33).toFixed(1) + '" width="18" height="24" rx="7" fill="' + torso + '" stroke="' + edge + '" stroke-width=".9"/>' +
-    '<circle cx="' + sx.toFixed(1) + '" cy="' + (sy - 41).toFixed(1) + '" r="7.8" fill="' + (locked ? '#e6e7e9' : '#eedac6') + '" stroke="' + edge + '" stroke-width=".9"/>' +
-    '<path d="M' + (sx - 7.8).toFixed(1) + ' ' + (sy - 42).toFixed(1) + ' a7.8 7.8 0 0 1 15.6 0 z" fill="' + hair + '"/>' +
-    '<text x="' + sx.toFixed(1) + '" y="' + (sy - 53).toFixed(1) + '" text-anchor="middle" class="char-name">' + esc(name) + '</text>' +
-    '<circle cx="' + (sx + 16).toFixed(1) + '" cy="' + (sy - 51).toFixed(1) + '" r="3.6" fill="' + st + '" stroke="#fff" stroke-width="1.5"/>' +
-    '<rect class="char-hit" data-cx="' + sx.toFixed(1) + '" data-cy="' + (sy - 30).toFixed(1) + '" x="' + hx + '" y="' + hy + '" width="48" height="68" fill="#000" pointer-events="all"/>' +
+    '<ellipse class="char-shadow" cx="0" cy="0" rx="9.5" ry="3.6" fill="#3d4048" opacity=".13"/>' +
+    '<g class="char-body">' +
+      '<rect x="-9" y="-33" width="18" height="24" rx="7" fill="' + torso + '" stroke="' + edge + '" stroke-width=".9"/>' +
+      '<circle cx="0" cy="-41" r="7.8" fill="' + (locked ? '#e6e7e9' : '#eedac6') + '" stroke="' + edge + '" stroke-width=".9"/>' +
+      '<path d="M-7.8 -42 a7.8 7.8 0 0 1 15.6 0 z" fill="' + hair + '"/>' +
+    '</g>' +
+    '<text x="0" y="' + ly + '" text-anchor="middle" class="char-name">' + esc(label) + '</text>' +
+    '<circle cx="16" cy="' + (ly + 2) + '" r="3.6" fill="' + st + '" stroke="#fff" stroke-width="1.5"/>' +
+    '<rect class="char-ring" x="-24" y="-64" width="48" height="68" rx="12" fill="none" vector-effect="non-scaling-stroke"/>' +
+    '<rect class="char-hit" data-cx="0" data-cy="-30" x="-24" y="-64" width="48" height="68" fill="#000" pointer-events="all"/>' +
   '</g>';
 }
 function plantSVG(x, y){
@@ -125,7 +130,9 @@ function counterSVG(x, y, w, d){  const a = isoPt(x, y), b = isoPt(x + w, y), c 
 }
 
 /* ---- the scene ---- */
+let SEATS = {};   /* roomId -> [{x,y}] desk seat positions in world coords */
 function sceneSVG(){
+  SEATS = {};
   const plan = buildPlan();
   const cells = plan.cells;
   const objects = [];
@@ -163,32 +170,33 @@ function sceneSVG(){
       labels += wallLabel(cell, cx0 + cw / 2);
       objects.push({ z: -998, s: plantSVG(cx0 - 0.9, cy0 + 0.35) });
       objects.push({ z: -998, s: plantSVG(cx0 + cw + 0.9, cy0 + 0.35) });
-      people.forEach(function(p, i){
-        const foot = isoPt(cx0 + 0.9 + i * 1.5, cy0 - 0.18);
-        objects.push({ z: cy0 + 0.2, s: personSVG(p, cell, foot[0], foot[1]) });
-      });
+      SEATS[room.id] = people.map(function(p, i){ return {x: cx0 + 0.9 + i * 1.5, y: cy0 - 0.18}; });
       objects.push({ z: cy0 + 0.9, s: counterSVG(cx0, cy0, cw, cd) });
       return;
     }
     const perRow = Math.min(Math.max(people.length, 1), 3);
-    const gap = 0.5;
+    const gap = 0.92;
     const totalW = perRow * DESK_W + (perRow - 1) * gap;
     const startX = cell.x0 + Math.max(0.5, (w - totalW) / 2);
     const rowY = cell.y0 + Math.max(1.25, d / 2 - 0.35);
+    SEATS[room.id] = people.map(function(p, i){
+      const row = Math.floor(i / perRow);
+      const dx = startX + (i % perRow) * (DESK_W + gap);
+      const dy = rowY + row * 1.9;
+      return {x: dx + DESK_W / 2, y: dy};
+    });
     people.forEach(function(p, i){
       const row = Math.floor(i / perRow);
       const dx = startX + (i % perRow) * (DESK_W + gap);
       const dy = rowY + row * 1.9;
-      const foot = isoPt(dx + DESK_W / 2, dy);
-      objects.push({ z: dx + dy - 0.01, s: personSVG(p, cell, foot[0], foot[1] - 6) });
       objects.push({ z: dx + dy, s: deskSVG(dx, dy) });
     });
   });
 
   objects.sort(function(a,b){ return a.z - b.z; });
-  const objs = objects.map(function(o){ return o.s; }).join('');
+  const objs = '<g id="objs">' + objects.map(function(o){ return '<g class="obj" data-z="' + o.z.toFixed(2) + '">' + o.s + '</g>'; }).join('') + '</g>';
 
-  const padL = 54, padT = 64, padB = 40;
+  const padL = 30, padT = 34, padB = 22;
   const bx = minX - padL, by = minY - padT, bw = (maxX - minX) + padL * 2, bh = (maxY - minY) + padT + padB;
   return '<svg id="scene" viewBox="' + bx.toFixed(0) + ' ' + by.toFixed(0) + ' ' + bw.toFixed(0) + ' ' + bh.toFixed(0) + '" ' +
     'preserveAspectRatio="xMidYMid meet" role="img" aria-label="' + esc(tr('officeTitle')) + '">' +
@@ -314,7 +322,7 @@ function sceneFit(){
   const svg = document.getElementById('scene');
   if(!svg) return;
   const vb = svg.viewBox.baseVal;
-  fitTo(visibleUserRect(svg), {x: vb.x, y: vb.y, w: vb.width, h: vb.height}, 1.4);
+  fitTo(visibleUserRect(svg), {x: vb.x, y: vb.y, w: vb.width, h: vb.height}, 2.2);
 }
 function sceneReset(){ sceneFit(); activeRoom = null; markRoomNav(null); setFocusMask(null); }
 
@@ -407,13 +415,11 @@ function initScene(){
   applyCam();
   if(!sceneBooted){
     sceneBooted = true;
-    if(window.matchMedia('(max-width: 900px)').matches){
-      const first = state.rooms.filter(function(r){ return r.kind !== 'reception'; })[0];
-      if(first) focusRoom(first.id);
-    }
+    sceneFit();
   }
   markRoomNav(activeRoom);
   markSelected(selectedId);
+  startOfficeLife();
 
   const pointers = new Map();
   let drag = null, pinchStart = null;
@@ -543,6 +549,9 @@ function renderScene(){
     const c = {available:'#2b8a63', busy:'#b9761f', waiting:'#c0453f'}[k];
     return '<span class="lg"><i style="background:' + c + '"></i>' + esc(statusLabel(k)) + '</span>';
   }).join('');
+  const sync = DATA_META && DATA_META.syncedAt
+    ? '<span class="sync-pill" title="' + esc(tr('cuSyncedTitle')) + '">' + ic('checkCircle','ic-sm') + esc(tr('cuSynced',{when:fmtWhen(DATA_META.syncedAt)})) + '</span>'
+    : '';
   const nav = '<div class="room-nav" role="group" aria-label="' + esc(tr('sceneSub')) + '">' +
     state.rooms.map(function(r){
       return '<button type="button" class="room-tab" data-action="focus-room" data-room="' + esc(r.id) + '">' + esc(L(r)) + '</button>';
@@ -550,8 +559,8 @@ function renderScene(){
   return '<div class="scene-page">' +
     '<div class="scene-head"><div><h1 class="page-title">' + esc(tr('officeTitle')) + '</h1>' +
       '<p class="page-sub">' + esc(tr('sceneSub')) + '</p></div>' +
-      '<div class="scene-head-right">' + chips +
-        '<button class="btn btn-primary btn-sm" data-action="new-task">' + ic('plus','ic-sm') + esc(tr('newTask')) + '</button>' +
+      '<div class="scene-head-right">' + sync + chips +
+        (state.isDemo ? '<button class="btn btn-primary btn-sm" data-action="new-task">' + ic('plus','ic-sm') + esc(tr('newTask')) + '</button>' : '') +
       '</div></div>' +
     nav +
     '<div class="scene-tip">' + ic('user','ic-sm') + '<b>' + esc(tr('tapHint')) + '</b>' +
@@ -568,4 +577,201 @@ function renderScene(){
     '</div>' +
     '<div class="scene-pick" id="scene-pick" hidden></div>' +
   '</div>';
+}
+
+/* ================= living office =================
+   Every person is a small state machine: sit at their desk, stand up, walk a
+   real path through the aisles into another room, pause at the door, leave the
+   office and come back. Positions come from the same world grid the rooms are
+   drawn on, so people always walk on the floor. */
+const life = { raf:0, last:0, chars:[], plan:null, cells:{}, zAt:0, awayMax:2 };
+
+function isoRand(a, b){ return a + Math.random() * (b - a); }
+function cellAisle(cell){ return {x: cell.x0 + 0.62, y: cell.y1 - 0.5}; }
+function cellSeats(roomId){ return SEATS[roomId] || []; }
+
+/* waypoints from one room to another, walking the gaps between rooms */
+function routeBetween(fromCell, toCell){
+  const GAP = 0.5;
+  const a = cellAisle(fromCell), b = cellAisle(toCell);
+  if(fromCell === toCell) return [a];
+  let cy;
+  if(toCell.y0 >= fromCell.y1) cy = fromCell.y1 + GAP / 2;
+  else if(toCell.y1 <= fromCell.y0) cy = fromCell.y0 - GAP / 2;
+  else cy = fromCell.y1 + GAP / 2;
+  return [a, {x:a.x, y:cy}, {x:b.x, y:cy}, b];
+}
+function exitPoint(){ return {x: life.plan.worldW / 2, y: -0.55}; }
+
+function startOfficeLife(){
+  if(life.raf){ cancelAnimationFrame(life.raf); life.raf = 0; }
+  life.chars = []; life.last = 0; life.zAt = 0;
+  const svg = document.getElementById('scene');
+  if(!svg) return;
+  const objs = svg.querySelector('#objs');
+  if(!objs) return;
+  const plan = buildPlan();
+  life.plan = plan;
+  life.cells = {};
+  plan.cells.forEach(function(c){ life.cells[c.room.id] = c; });
+
+  const used = {};
+  state.people.forEach(function(p){
+    const list = cellSeats(p.roomId);
+    const i = used[p.roomId] || 0;
+    used[p.roomId] = i + 1;
+    const seat = list[i] || list[0] || {x:1.2, y:1.2};
+    const cell = life.cells[p.roomId];
+    if(!cell) return;
+    objs.insertAdjacentHTML('beforeend', '<g class="obj" data-z="' + (seat.x + seat.y).toFixed(2) + '">' + charSVG(p, (i % 3) * 11) + '</g>');
+    const el = objs.lastElementChild;
+    life.chars.push({
+      p:p, el:el, cell:cell,
+      x: seat.x, y: seat.y, home: {x:seat.x, y:seat.y},
+      path: [], sp: 1, wait: isoRand(400, 3200), mode:'sit',
+      bob: Math.random() * 6.28, op: 1, opTo: 1, away: false, walking: false
+    });
+  });
+  life.last = nowMs();
+  life.raf = requestAnimationFrame(lifeTick);
+}
+
+function travelTo(c, roomId){
+  const target = life.cells[roomId];
+  if(!target) return;
+  const seats = cellSeats(roomId);
+  const seat = seats.length ? seats[Math.floor(Math.random() * seats.length)] : cellAisle(target);
+  const route = routeBetween(c.cell, target).slice();
+  route.push({x: seat.x + isoRand(-0.35, 0.35), y: seat.y});
+  c.path = route;
+  c.sp = isoRand(1.0, 1.45);
+  c.walking = true;
+  c.mode = 'walk';
+  c.targetRoom = roomId;
+}
+function wanderInRoom(c){
+  const cell = c.cell;
+  const x = isoRand(cell.x0 + 0.6, cell.x1 - 0.6);
+  const y = isoRand(cell.y0 + 0.8, cell.y1 - 0.4);
+  c.path = [{x:x, y:y}, {x:c.home.x, y:c.home.y}];
+  c.sp = isoRand(0.55, 0.8);
+  c.walking = true;
+  c.mode = 'wander';
+}
+function leaveOffice(c){
+  const route = routeBetween(c.cell, life.cells[state.rooms.filter(function(r){ return r.kind === 'reception'; })[0].id] || c.cell);
+  const ex = exitPoint();
+  const rec = state.rooms.filter(function(r){ return r.kind === 'reception'; })[0];
+  let path;
+  if(rec && life.cells[rec.id] && life.cells[rec.id] !== c.cell){
+    path = routeBetween(c.cell, life.cells[rec.id]).slice();
+  }else{ path = [cellAisle(c.cell)]; }
+  path.push(ex);
+  c.path = path;
+  c.sp = isoRand(0.95, 1.3);
+  c.walking = true;
+  c.mode = 'leave';
+}
+function comeBack(c){
+  const rec = state.rooms.filter(function(r){ return r.kind === 'reception'; })[0];
+  const ex = exitPoint();
+  c.x = ex.x; c.y = ex.y;
+  c.op = 0; c.opTo = 1; c.away = false;
+  let path;
+  if(rec && life.cells[rec.id]){ path = [{x: cellAisle(life.cells[rec.id]).x, y: cellAisle(life.cells[rec.id]).y}]; }
+  else { path = []; }
+  path = path.concat([{x: cellAisle(c.cell).x, y: cellAisle(c.cell).y}, {x:c.home.x, y:c.home.y}]);
+  c.path = path;
+  c.sp = isoRand(0.95, 1.25);
+  c.walking = true;
+  c.mode = 'return';
+}
+
+function decide(c){
+  const rooms = state.rooms.filter(function(r){ return r.kind !== 'reception'; });
+  const others = rooms.filter(function(r){ return r.id !== c.p.roomId; });
+  const awayNow = life.chars.filter(function(x){ return x.away; }).length;
+  const r = Math.random();
+  if(c.mode === 'away'){ comeBack(c); return; }
+  if(c.p.isOwner){                       /* the owner mostly holds the reception desk */
+    if(r < 0.35) travelTo(c, (others.length ? others : rooms)[Math.floor(Math.random() * (others.length || rooms.length))].id);
+    else c.wait = isoRand(9000, 22000);
+    return;
+  }
+  if(r < 0.36 && others.length){
+    travelTo(c, others[Math.floor(Math.random() * others.length)].id);
+  }else if(r < 0.56){
+    wanderInRoom(c);
+  }else if(r < 0.64 && awayNow < life.awayMax){
+    leaveOffice(c);
+  }else{
+    c.wait = isoRand(3500, 14000);
+  }
+}
+
+function stepChar(c, dt){
+  if(c.wait > 0){
+    c.wait -= dt * 1000;
+    if(c.wait <= 0){
+      if(c.mode === 'away'){ comeBack(c); }
+      else decide(c);
+    }
+  }
+  if(c.path.length){
+    const t = c.path[0];
+    const dx = t.x - c.x, dy = t.y - c.y;
+    const d = Math.hypot(dx, dy);
+    const step = c.sp * dt;
+    if(d <= step || d < 0.001){
+      c.x = t.x; c.y = t.y;
+      c.path.shift();
+      if(!c.path.length){
+        c.walking = false;
+        if(c.mode === 'leave'){
+          c.away = true; c.mode = 'away'; c.opTo = 0; c.wait = isoRand(9000, 26000);
+        }else{
+          if(c.targetRoom){ c.cell = life.cells[c.targetRoom] || c.cell; c.targetRoom = null; }
+          c.mode = 'sit';
+          c.wait = isoRand(6000, 20000);
+        }
+      }else if(Math.random() < 0.16){
+        c.wait = isoRand(300, 900);      /* a short pause at a door */
+      }
+    }else{
+      c.x += dx / d * step;
+      c.y += dy / d * step;
+      c.bob += dt * 9.5;
+    }
+  }
+  c.op += (c.opTo - c.op) * Math.min(1, dt * 4);
+}
+
+function lifeTick(ts){
+  const svg = document.getElementById('scene');
+  if(!svg || !life.chars.length){ life.raf = 0; return; }
+  const now = ts || nowMs();
+  const dt = Math.min(0.05, Math.max(0, (now - life.last) / 1000));
+  life.last = now;
+  for(let i = 0; i < life.chars.length; i++){
+    const c = life.chars[i];
+    stepChar(c, dt);
+    const pt = isoPt(c.x, c.y);
+    const bob = c.walking ? Math.abs(Math.sin(c.bob)) * -1.4 : Math.sin((now / 1100) + c.bob) * 0.45;
+    c.el.setAttribute('transform', 'translate(' + pt[0].toFixed(2) + ',' + (pt[1] + bob).toFixed(2) + ')');
+    if(c.op < 0.999 || c.opTo < 0.999) c.el.setAttribute('opacity', c.op.toFixed(2));
+    c.el.setAttribute('data-z', (c.x + c.y).toFixed(2));
+    c.el.classList.toggle('is-walk', !!c.walking);
+    c.el.style.pointerEvents = c.op < 0.35 ? 'none' : '';
+  }
+  /* keep people sorted against the desks they stand behind */
+  if(now - life.zAt > 180){
+    life.zAt = now;
+    const objs = svg.querySelector('#objs');
+    if(objs){
+      const nodes = Array.prototype.slice.call(objs.children);
+      nodes.sort(function(a, b){ return (parseFloat(a.getAttribute('data-z')) || 0) - (parseFloat(b.getAttribute('data-z')) || 0); });
+      for(let i = 0; i < nodes.length; i++) objs.appendChild(nodes[i]);
+    }
+  }
+  life.raf = requestAnimationFrame(lifeTick);
 }

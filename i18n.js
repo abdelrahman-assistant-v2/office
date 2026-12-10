@@ -1,12 +1,12 @@
 /* i18n.js — UI strings ar/en */
 const STR = {
   ar: {
-    brand:'المكتب', brandSub:'خريطة الشغل', demo:'ديمو',
+    brand:'المكتب', brandSub:'خريطة الشغل', demo:'ديمو', live:'لايف',
     navOffice:'المكتب', navBoard:'البورد', navToday:'النهاردة', navSettings:'الإعدادات',
     roleOwner:'مالك', roleMember:'عضو', roleLabel:'وضع العرض',
     kpiBusy:'مكاتب مشغولة', kpiOpen:'مهام مفتوحة', kpiLate:'متأخر', kpiDecision:'مستني قرارك',
     officeTitle:'خريطة المكتب', officeSub:'كل غرفة وقسمها، وكل مكتب وحالته. كليك على أي مكتب يفتح الكارت.',
-    sceneSub:'أوفيس المكتب: كل غرفة بجدرانها ومكاتبها، وكل شخص على مكتبه. دوس على أي شخص يفتح كارت شغله.', sceneHint:'اسحب تحرّك · عجلة الماوس أو إصبعين تزوّم', sceneReset:'رجّع رؤية الأوفيس كله',
+    sceneSub:'كل شخص هنا مسار شغل حقيقي من ClickUp: بيمشي بين الغرف، يقعد على مكتبه، وبياخد بريك. دوس على أي شخص يفتح كارت شغله.', sceneHint:'اسحب تحرّك · عجلة الماوس أو إصبعين تزوّم', sceneReset:'رجّع رؤية الأوفيس كله',
     tapHint:'دوس على أي شخص يفتح كارت شغله', tapHintSub:'اسحب بإصبعك تحرّك المشهد · إصبعين تزوّم', pickHint:'الشخص المحدد',
     reception:'الاستقبال',
     receptionNote:'أي حاجة محتاجة قرارك بتوصل هنا الأول: تسليمات مستنية مراجعة، مهام متأخرة، وناس واقفة على رد.',
@@ -53,7 +53,12 @@ const STR = {
     taskEmptyCol:'مفيش مهام في العمود ده.', addFirst:'أضف مهمة',
     assignTo:'مين صاحب المكتب', roleName:'الدور', status:'الحالة', project:'المشروع',
     owner:'المالك', peopleCount:'{n} أشخاص', taskCount:'{n} مهام',
-    you:'انت', filterAll:'الكل', searchPh:'دوّر على مهمة…', confirm:'تمام', personBlocked:'عنده مهام مفتوحة — انقلها أو خلّصها الأول.'
+    you:'انت', filterAll:'الكل', searchPh:'دوّر على مهمة…', confirm:'تمام', personBlocked:'عنده مهام مفتوحة — انقلها أو خلّصها الأول.',
+    cuProject:'المشروع في ClickUp', cuOpen:'افتح في ClickUp', cuTask:'مهمة من ClickUp',
+    cuMeta:'{open} مهمة مفتوحة من {total}', cuUpdated:'آخر تحديث في ClickUp',
+    cuSynced:'متزامن من ClickUp · {when}', cuSyncedTitle:'الأرقام والمهام دي متسحوبة من وورك سبيس Abdelrahman Work على ClickUp',
+    cuReadOnly:'المهمة دي من ClickUp — تعديلها من جوه ClickUp.',
+    streamHint:'كل شخص هنا مسار شغل حقيقي من ClickUp',
   },
   en: {
     brand:'The Office', brandSub:'Work map', demo:'Demo',
@@ -61,7 +66,7 @@ const STR = {
     roleOwner:'Owner', roleMember:'Member', roleLabel:'View as',
     kpiBusy:'Desks busy', kpiOpen:'Open tasks', kpiLate:'Overdue', kpiDecision:'Waiting on you',
     officeTitle:'Office map', officeSub:'Each room with its team, each desk with its state. Click a desk to open its card.',
-    sceneSub:'Your office: every room with its walls and desks, every person at their desk. Click a person to open their work card.', sceneHint:'Drag to move · scroll or pinch to zoom', sceneReset:'Fit the whole office',
+    sceneSub:'Every person here is a real workstream from ClickUp: they walk between rooms, sit at their desk and take breaks. Click a person to open their work card.', sceneHint:'Drag to move · scroll or pinch to zoom', sceneReset:'Fit the whole office',
     tapHint:'Tap any person to open their work card', tapHintSub:'Drag with a finger to move · pinch to zoom', pickHint:'Selected person',
     reception:'Reception',
     receptionNote:'Anything that needs your decision lands here first: deliveries waiting for review, overdue tasks, and people blocked on a reply.',
@@ -108,7 +113,12 @@ const STR = {
     taskEmptyCol:'No tasks in this column.', addFirst:'Add a task',
     assignTo:'Desk owner', roleName:'Role', status:'Status', project:'Project',
     owner:'Owner', peopleCount:'{n} people', taskCount:'{n} tasks',
-    you:'You', filterAll:'All', searchPh:'Search tasks…', confirm:'OK', personBlocked:'This person has open tasks — move or finish them first.'
+    you:'You', filterAll:'All', searchPh:'Search tasks…', confirm:'OK', personBlocked:'This person has open tasks — move or finish them first.',
+    cuProject:'ClickUp project', cuOpen:'Open in ClickUp', cuTask:'ClickUp task',
+    cuMeta:'{open} open of {total}', cuUpdated:'Last update in ClickUp',
+    cuSynced:'Synced from ClickUp · {when}', cuSyncedTitle:'These numbers and tasks come from the Abdelrahman Work workspace on ClickUp',
+    cuReadOnly:'This task lives in ClickUp — change it there.',
+    streamHint:'Every person here is a real workstream from ClickUp',
   }
 };
 function tr(key, vars){

@@ -3,6 +3,7 @@ const STORE_KEY = 'office2d.state.v1';
 const UI_KEY = 'office2d.ui.v1';
 
 let state = null;
+let DATA_META = null;   /* where the live data came from (ClickUp sync) */
 let ui = {lang:'ar', mode:'owner', memberId:null, view:'office', tab:'people'};
 
 function loadUI(){
@@ -35,6 +36,24 @@ function loadState(){
 function saveState(){
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
   catch(e){ toast(ui.lang === 'ar' ? 'مش قادر أحفظ في المتصفح.' : 'Could not save in this browser.'); }
+}
+/* build the app state from the ClickUp snapshot the page ships with */
+function stateFromData(d){
+  DATA_META = {syncedAt: d.syncedAt || null, source: d.source || null};
+  return {
+    version: 2, isDemo: false,
+    officeName: d.officeName || 'المكتب', officeNameEn: d.officeNameEn || 'Office',
+    rooms: d.rooms || [], roles: d.roles || [], people: d.people || [], tasks: d.tasks || [],
+    createdAt: d.syncedAt || new Date().toISOString()
+  };
+}
+function fetchLiveData(){
+  return fetch('data.json?v=' + Math.floor(Date.now() / 3600000), {cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('data.json ' + r.status); return r.json(); })
+    .then(function(d){
+      if(!d || !Array.isArray(d.people) || !Array.isArray(d.tasks)) throw new Error('bad data.json');
+      return stateFromData(d);
+    });
 }
 function resetToSeed(){ state = seedState(); saveState(); }
 function clearDemoData(){
